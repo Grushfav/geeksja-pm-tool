@@ -1,2 +1,190 @@
-# geeksja-pm-tool
-Software project managing system with ticketing capability
+# GeeksJA Project Hub
+
+Phase 1 of the hub GeeksJA members and clients use to follow software projects. This slice covers accounts, projects, an installable PWA shell, and project files. Roadmaps, tickets, comments, and notifications are in the database so later phases can build on them, and they do not have API routes or pages yet.
+
+The product plan is in [docs/PLAN.md](docs/PLAN.md).
+
+## Decisions
+
+**Monorepo.** pnpm workspaces split the UI, the API, and the schema:
+
+| Path | Role |
+| --- | --- |
+| `apps/web` | Next.js App Router UI, PWA, same-origin `/api` proxy |
+| `apps/api` | Hono API on a Cloudflare Worker |
+| `packages/db` | Drizzle schema and SQL migrations |
+
+The browser talks only to the web origin. Session cookies stay first-party.
+
+**Next.js on Cloudflare uses vinext.** Cloudflare's current Next.js guide deploys with [vinext](https://github.com/cloudflare/vinext), which runs the App Router on Vite and ships a Worker. The web Worker is `apps/web/cloudflare.config.ts` and deploys with the `cf` CLI (`pnpm --filter @geeksja/web deploy:vinext`). `next dev` stays the local UI server.
+
+**The API stays on Wrangler.** Hyperdrive and R2 are bindings on the Hono Worker, configured in `apps/api/wrangler.jsonc`. That file is the place to put the Hyperdrive id and the R2 bucket name. The web Worker calls this Worker through a service binding named `API`. Locally, Next proxies `/api/*` to `http://127.0.0.1:8787`.
+
+**Drizzle ORM and `pg`.** Drizzle owns the schema and the SQL migrations. The Worker queries Postgres with `pg` (node-postgres 8.16+) through Hyperdrive's `connectionString`, which is the driver Cloudflare documents for Hyperdrive. Migrations use a direct Neon connection string, not the pooled `-pooler` host. Hyperdrive already pools, so its origin string should be the direct host as well.
+
+**Better Auth is self-managed on the API.** The plan asks for Better Auth on the Hono Worker, with member and client roles on the hub's own `users` table. Neon Managed Auth keeps users in a separate `neon_auth` schema and does not take an arbitrary role column, so this app runs Better Auth itself with the Drizzle adapter.
+
+**Hono 4.** The API uses Hono 4.13. That is the Workers fetch and CORS surface this service is written against.
+
+**shadcn/ui as source.** Form and layout primitives live in `apps/web/components/ui` (Radix, `class-variance-authority`, Tailwind). `apps/web/components.json` is the shadcn config if you add more components later. The palette is paper, ink, and pine rather than the default zinc theme.
+
+## Roles
+
+| Role | What they can do |
+| --- | --- |
+| `member` | Create, edit, and delete projects. Upload and download files. |
+| `client` | Read projects marked **Shared with clients**, and download those files. |
+| `admin` | Same as a member. Granted only when the sign-up email is listed in `ADMIN_EMAILS`. |
+
+Anyone can choose member or client at sign-up. That is enough for a private Phase 1 and should be tightened (invites, or an allow-list) before a public launch. The profile update endpoint cannot change `role`. Passwords are email and password, at least 8 characters. Email verification is off until a mailer exists.
+
+Internal projects are hidden from clients as "not found", including their files.
+
+## Local development
+
+Requirements: Node.js 22+, pnpm 10.
+
+```sh
+pnpm install
+pnpm dev
+```
+
+- Web: http://localhost:3000
+- API: http://127.0.0.1:8787
+
+With no `DATABASE_URL`, the API stores data in `.data/pglite` (gitignored) and applies the committed migrations on startup. Uploaded files go to `.data/r2`. Nothing in `.data` is a credential.
+
+To use Neon or any Postgres instead, set `DATABASE_URL` in `.env` (see `.env.example`). The node API applies migrations on startup. Prefer the direct connection string. A `-pooler` host logs a warning.
+
+`BETTER_AUTH_SECRET` is optional for `pnpm dev`. If it is unset, the node server uses a development-only fallback and prints a warning. Do not deploy that fallback.
+
+### Useful scripts
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Next.js on port 3000 and the node API on port 8787 |
+| `pnpm test` | API tests (in-memory Postgres via PGlite) |
+| `pnpm typecheck` | Typecheck every package. The API regenerates Wrangler types first. |
+| `pnpm lint` | ESLint |
+| `pnpm build` | Typecheck the schema, bundle the API with `wrangler deploy --dry-run`, and build the web Worker with vinext |
+| `pnpm db:migrate` | Apply SQL migrations with `DATABASE_URL_UNPOOLED` |
+| `pnpm --filter @geeksja/api dev:worker` | Run the API inside `workerd` (`wrangler dev`) |
+| `pnpm --filter @geeksja/web dev:vinext` | Run the UI inside the Cloudflare Vite plugin (port 3001) |
+| `pnpm --filter @geeksja/web deploy:vinext` | Deploy the web Worker |
+
+## Environment variables
+
+Copy `.env.example` to `.env` for the node processes. Never commit `.env`, `.dev.vars`, or real connection strings.
+
+| Name | Where | Purpose |
+| --- | --- | --- |
+| `APP_URL` | API | Public web origin. Better Auth sets cookies and checks `Origin` against it. Local default `http://localhost:3000`. Production must be the deployed web origin. |
+| `API_URL` | Web dev server | Where Next proxies `/api`. Default `http://127.0.0.1:8787`. |
+| `DATABASE_URL` | Node API and optional local Hyperdrive | Postgres connection for `pnpm dev`. Unset means local PGlite. |
+| `DATABASE_URL_UNPOOLED` | Migrations and Hyperdrive create | Direct Neon host, **without** `-pooler`. `pnpm db:migrate` refuses a pooler host. |
+| `BETTER_AUTH_SECRET` | API Worker secret | 32+ random characters. `wrangler secret put BETTER_AUTH_SECRET` for the deployed API. Local Wrangler reads it from `apps/api/.dev.vars`. |
+| `ADMIN_EMAILS` | API var | Comma-separated emails that become `admin` at sign-up. Not a secret. |
+| `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` | Shell, for `wrangler dev` | Direct Postgres URL the local Worker uses instead of Hyperdrive. Overrides any `localConnectionString`. |
+| `CLOUDFLARE_ACCOUNT_ID` | Web deploy | Account for `cf` / vinext deploy. Or set `accountId` in `cloudflare.config.ts`. |
+| `CLOUDFLARE_API_TOKEN` | CI deploy | Token with the Edit Cloudflare Workers permission. Locally, `cf auth login`. |
+
+`apps/api/wrangler.jsonc` vars today:
+
+- `APP_URL` = `http://localhost:3000` (change this before a production deploy)
+- `ADMIN_EMAILS` = empty
+
+The Hyperdrive binding id is the placeholder `11111111-1111-4111-8111-111111111111`. Replace it after you create the real configuration. The R2 binding name is `ATTACHMENTS` and the bucket name is `geeksja-hub-attachments`.
+
+## Migrations
+
+SQL lives in `packages/db/drizzle`. Generate a new migration after a schema change with `pnpm db:generate` (no database required). Apply to Neon with the direct string:
+
+```sh
+export DATABASE_URL_UNPOOLED='postgres://USER:PASSWORD@ep-example.region.aws.neon.tech/neondb?sslmode=require'
+pnpm db:migrate
+```
+
+Tables in this migration:
+
+- Better Auth: `users` (includes `role`), `sessions`, `accounts`, `verifications`
+- Phase 1 features: `projects`, `attachments`
+- Later phases, schema only: `features`, `feature_updates`, `comments`, `tickets`, `ticket_messages`, `notifications`
+
+Feature status follows the plan's roadmap statuses (backlog through released). Ticket status follows the plan's workflow (open through closed).
+
+## PWA
+
+`apps/web/public/manifest.webmanifest`, icons under `apps/web/public/icons`, and `apps/web/public/sw.js`. The service worker precaches the offline page, manifest, and icons, then uses a network-first cache for same-origin page loads. API calls are not cached. `/offline.html` is the offline shell. Push notifications are a later phase.
+
+Regenerate the placeholder icons with `node scripts/generate-icons.mjs`.
+
+## What you still need to create
+
+No Cloudflare or Neon resources are created by this repo. Do these in order when you are ready to deploy.
+
+1. **Neon database.** Create a project and a database. Copy the **direct** connection string (the host must not contain `-pooler`). Keep the pooled string for other app hosts if you want it, but not for this Worker.
+
+2. **Migrations.** `DATABASE_URL_UNPOOLED='…' pnpm db:migrate`
+
+3. **Hyperdrive.** From `apps/api`, with Wrangler logged in:
+
+   ```sh
+   npx wrangler hyperdrive create geeksja-hub --connection-string="$DATABASE_URL_UNPOOLED"
+   ```
+
+   Put the printed id in `apps/api/wrangler.jsonc` under `hyperdrive[0].id`, replacing the placeholder. Hyperdrive should use the direct string because it pools on its own.
+
+4. **R2 bucket.**
+
+   ```sh
+   npx wrangler r2 bucket create geeksja-hub-attachments
+   ```
+
+   Local `wrangler dev` simulates this bucket on disk and does not require the remote bucket. A real deploy does.
+
+5. **API secret.**
+
+   ```sh
+   cd apps/api
+   npx wrangler secret put BETTER_AUTH_SECRET
+   ```
+
+   Use a different value than any local fallback, at least 32 characters. For `wrangler dev`, copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` and set the same name there. `.dev.vars` is gitignored.
+
+6. **Production `APP_URL`.** Set `vars.APP_URL` in `apps/api/wrangler.jsonc` to the web origin you will deploy (for example `https://hub.example.com`). Set `ADMIN_EMAILS` to the people who should be admins. Deploy the API **after** the web origin is final, or redeploy once it is, because Better Auth rejects sign-in from an origin that does not match `APP_URL`.
+
+7. **Local Worker against Neon** (optional; `pnpm dev` does not need this):
+
+   ```sh
+   export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="$DATABASE_URL_UNPOOLED"
+   pnpm --filter @geeksja/api dev:worker
+   ```
+
+8. **Deploy the API.**
+
+   ```sh
+   pnpm --filter @geeksja/api exec wrangler deploy
+   ```
+
+9. **Deploy the web Worker.** Authenticate with `pnpm --filter @geeksja/web exec cf auth login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. In `apps/web/cloudflare.config.ts`, point the production `API_URL` text binding at the deployed API origin. Traffic from the web Worker uses the `API` service binding to `geeksja-hub-api`; the text value is the fallback when that binding is not there.
+
+   ```sh
+   pnpm --filter @geeksja/web deploy:vinext
+   ```
+
+   Deploy the API before the web app so the service binding target exists. Workers Builds should use deploy command `pnpm --filter @geeksja/web deploy:vinext` and an empty build command, because vinext deploys with `cf`, not `wrangler deploy`.
+
+10. **Confirm `APP_URL`.** After the web hostname exists, set the API `APP_URL` to that exact origin (scheme, host, no trailing slash) and deploy the API again.
+
+## Tests
+
+`pnpm test` signs up members, clients, and an admin email against PGlite, then checks:
+
+- anonymous project reads and writes return 401
+- a member can create, update, delete, upload, and download
+- a client sees only shared projects and cannot write
+- `ADMIN_EMAILS` wins over the requested role, and a later profile update cannot change it
+
+## Phase 1 limits
+
+No email verification, password reset mail, push notifications, or invite flow. Sign-up is open and the person chooses member or client. File uploads accept PNG, JPEG, WebP, GIF, PDF, and plain text, up to 5 MB. The offline shell does not include project data.

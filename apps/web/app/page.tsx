@@ -1,0 +1,31 @@
+import { HomeActions } from "@/components/home-actions";
+
+export default function HomePage() {
+  return (
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.8fr)] lg:items-end">
+      <div className="max-w-xl">
+        <p className="text-sm font-medium uppercase tracking-[0.16em] text-primary">For members and clients</p>
+        <h1 className="mt-3 font-serif text-5xl leading-tight tracking-tight text-balance">
+          See what GeeksJA is building.
+        </h1>
+        <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
+          Projects, who they are for, and the files that belong with them. Roadmaps, tickets, and release notes come next.
+        </p>
+        <div className="mt-8">
+          <HomeActions />
+        </div>
+      </div>
+      <ul className="grid gap-3 border-t border-border pt-6 text-sm leading-relaxed">
+        <li>
+          <span className="font-medium">Accounts.</span> Members keep the record. Clients see what is shared.
+        </li>
+        <li>
+          <span className="font-medium">Projects.</span> A name, a status, and a short description. Nothing extra yet.
+        </li>
+        <li>
+          <span className="font-medium">Files.</span> Notes and images stay on the project they belong to.
+        </li>
+      </ul>
+    </div>
+  );
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "geeksja-hub-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-12",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  // Replace APP_URL with the deployed web origin before production deploy.
+  // BETTER_AUTH_SECRET is not a var: set it with `wrangler secret put`.
+  "vars": {
+    "APP_URL": "http://localhost:3000",
+    "ADMIN_EMAILS": ""
+  },
+  // Replace id after `wrangler hyperdrive create`. Do not commit a real connection string.
+  // Local wrangler reads CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "11111111-1111-4111-8111-111111111111"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "ATTACHMENTS",
+      "bucket_name": "geeksja-hub-attachments"
+    }
+  ]
+}

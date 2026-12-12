@@ -1,0 +1,32 @@
+{
+  "name": "@geeksja/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/node-dev.ts",
+    "dev:worker": "wrangler dev --port 8787",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@geeksja/db": "workspace:*",
+    "@hono/node-server": "^1.19.6",
+    "better-auth": "^1.7.30",
+    "drizzle-orm": "^0.45.1",
+    "hono": "^4.13.24",
+    "pg": "^8.16.3",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^22.19.1",
+    "@types/pg": "^8.16.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.54.0"
+  }
+}

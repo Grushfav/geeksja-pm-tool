@@ -1,0 +1,6 @@
+# Copy to apps/api/.dev.vars for `pnpm --filter @geeksja/api dev:worker`.
+# .dev.vars is gitignored. These are local values, not production secrets.
+
+BETTER_AUTH_SECRET=replace-with-32-or-more-random-characters
+APP_URL=http://localhost:3000
+ADMIN_EMAILS=

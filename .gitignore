@@ -1,0 +1,17 @@
+node_modules
+.pnpm-store
+dist
+.next
+.wrangler
+.cloudflare
+.data
+.env
+.env.local
+.env.*.local
+.dev.vars
+coverage
+*.tsbuildinfo
+worker-configuration.d.ts
+.DS_Store
+*.log
+vite.config.*.timestamp-*

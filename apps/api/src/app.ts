@@ -5,7 +5,7 @@ import {
   type projectStatus,
   type projectVisibility,
 } from "@geeksja/db";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -15,6 +15,7 @@ import type { Database } from "./db";
 import { canWriteProjects, normalizeRole } from "./roles";
 import type { ObjectStore } from "./storage";
 import { registerBoard } from "./board";
+import { registerTickets, ticketFileVisible } from "./tickets";
 import { registerTracker } from "./tracker";
 
 type ProjectStatus = (typeof projectStatus.enumValues)[number];
@@ -145,7 +146,7 @@ export function createApp(options: AppOptions) {
     const files = await options.db
       .select()
       .from(attachments)
-      .where(eq(attachments.projectId, project.project.id))
+      .where(and(eq(attachments.projectId, project.project.id), isNull(attachments.ticketId)))
       .orderBy(desc(attachments.createdAt));
     return c.json({
       project: serializeProject(project.project, project.ownerName),
@@ -265,6 +266,10 @@ export function createApp(options: AppOptions) {
     if (c.get("role") === "client" && row.visibility !== "shared") {
       return c.json({ error: "File not found." }, 404);
     }
+    if (row.attachment.ticketId) {
+      const allowed = await ticketFileVisible(options.db, row.attachment.ticketId, c.get("role"), c.get("userId"));
+      if (!allowed) return c.json({ error: "File not found." }, 404);
+    }
     const object = await options.store.get(row.attachment.key);
     if (!object) return c.json({ error: "File not found." }, 404);
     const headers = new Headers();
@@ -275,8 +280,10 @@ export function createApp(options: AppOptions) {
     return new Response(object.body, { headers });
   });
 
-  registerTracker(app, options.db, (c, next) => requireUser(c, next, auth));
+  const guard = (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => requireUser(c, next, auth);
+  registerTracker(app, options.db, guard);
   registerBoard(app, options.db);
+  registerTickets(app, options.db, options.store, guard);
 
   return app;
 }

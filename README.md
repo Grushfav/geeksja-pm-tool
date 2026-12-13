@@ -1,6 +1,6 @@
 # GeeksJA Project Hub
 
-Phase 3 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. This phase adds a Kanban board for each project. Tickets and notifications are still schema only.
+Phase 4 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. The Kanban board comes from Phase 3. This phase adds tickets and the conversation on each one. Notifications are still schema only.
 
 The product plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -32,13 +32,13 @@ The browser talks only to the web origin. Session cookies stay first-party.
 
 | Role | What they can do |
 | --- | --- |
-| `member` | Create, edit, and delete projects, features, and progress updates. Reorder the board. Upload and download files. Comment. |
-| `client` | Read projects marked **Shared with clients**, including their features, updates, files, roadmap, and board. The board is read only. Comment there. Cannot change features, move cards, or post updates. |
+| `member` | Create, edit, and delete projects, features, and progress updates. Reorder the board. Open and work tickets, including internal notes. Upload and download files. Comment. |
+| `client` | Read projects marked **Shared with clients**, including their features, updates, files, roadmap, and board. The board is read only. Open tickets on those projects, reply, close their own, and reopen a resolved one. They see only their own tickets. Comment there. Cannot change features, move cards, post updates, or read internal notes. |
 | `admin` | Same as a member, and can delete any comment or progress update. Granted only when the sign-up email is listed in `ADMIN_EMAILS`. |
 
 Anyone can choose member or client at sign-up. That is enough for a private Phase 1 and should be tightened (invites, or an allow-list) before a public launch. The profile update endpoint cannot change `role`. Passwords are email and password, at least 8 characters. Email verification is off until a mailer exists.
 
-Internal projects are hidden from clients as "not found", including their files, features, and board.
+Internal projects are hidden from clients as "not found", including their files, features, board, and tickets.
 
 ## Local development
 
@@ -109,16 +109,19 @@ pnpm db:migrate
 
 `0001_dazzling_night_nurse` is the Phase 2 migration. It is already applied in production. Do not edit it. It adds feature priority, target date, and assignee; `updated_at` on updates and comments; a `feature_update_id` on comments; and a check that each comment points at exactly one target (project, feature, update, or ticket).
 
-`0002_feature_board_position` is the Phase 3 migration. Apply it to Neon **before** deploying this API. It adds `features.position` (integer, not null, default 0) and an index on project, status, and position. Existing features stay at position 0. The board breaks those ties by creation time until someone moves a card.
+`0002_feature_board_position` is the Phase 3 migration. Apply it with this branch if it is not already on Neon. It adds `features.position` (integer, not null, default 0) and an index on project, status, and position.
+
+`0003_ticket_workflow` is the Phase 4 migration. Apply it to Neon **before** deploying this API. It adds ticket type (`bug`, `feature_request`, `question`), ticket priority, a link from a ticket to a feature, an `internal` flag on ticket messages, and an optional ticket on an attachment. Existing tickets, if any, become questions of medium priority. Existing messages stay visible to clients (`internal` defaults to false).
 
 Tables:
 
 - Better Auth: `users` (includes `role`), `sessions`, `accounts`, `verifications`
 - Projects and files: `projects`, `attachments`
 - Phase 2: `features`, `feature_updates`, `comments`
-- Later phases, schema only: `tickets`, `ticket_messages`, `notifications`
+- Phase 4: `tickets`, `ticket_messages` (attachments can point at a ticket)
+- Later phases, schema only: `notifications`
 
-Feature status follows the plan's roadmap (backlog, planned, development, testing, ready, released). Priority is low, medium, high, or urgent. Ticket status follows the plan's workflow (open through closed) and is unused.
+Feature status follows the plan's roadmap (backlog, planned, development, testing, ready, released). Priority is low, medium, high, or urgent. Ticket status follows the plan's workflow: open, assigned, investigating, in progress, waiting on user, resolved, closed.
 
 ## PWA
 
@@ -195,7 +198,7 @@ The steps below are how this deployment was created. Connection strings and `BET
 
 ## Tests
 
-`pnpm test` signs up members, clients, and an admin email against PGlite, then checks projects and the Phase 2 tracker:
+`pnpm test` signs up members, clients, and an admin email against PGlite, then checks projects, the tracker, the board, and tickets:
 
 - anonymous project, feature, comment, and roadmap calls return 401
 - a member can create, update, delete, upload, and download
@@ -204,6 +207,11 @@ The steps below are how this deployment was created. Connection strings and `BET
 - a member can reorder cards inside a column and move them to another column; the order is stored on `features.position`
 - changing a feature's status from the feature form places it at the end of the new column
 - a client who tries to move a card on a shared project gets 403, and an internal board is 404
+- a client can open a ticket on a shared project and sees only their own tickets; another client's ticket is 404, and an internal project is 404
+- a staff internal note is absent from the client's ticket payload, and a client who posts `internal: true` gets 403
+- assigning a ticket sets it to assigned; jumping from open to resolved is 400; a client can reopen a resolved ticket and close their own
+- a feature request can be turned into a feature, and a second conversion is 409
+- a ticket file is hidden from the project file list and from other clients
 - a client can comment on a shared feature or update, edit and delete their own comment, and cannot edit someone else's
 - another member cannot delete that comment or update; an admin can delete either
 - the cross-project roadmap is 403 for a client and includes internal projects for a member
@@ -232,6 +240,22 @@ The board updates immediately. If the save fails, it returns to the order from b
 Order is `features.position` inside a status. A new feature, and a feature whose status changes on the feature form, lands at the end of that column. The roadmap and the feature list still sort by priority and target date. The board is the view that keeps a hand-set order.
 
 Clients see the board for shared projects and cannot move cards. `POST /api/projects/:id/board/moves` returns 403 for them. An internal project is 404, including the move.
+
+## Phase 4
+
+A ticket belongs to a project. It has a title, a description, a type (bug, feature request, or question), and a priority. Anyone who can see the project can open one, including a client on a shared project. Members and admins can open one on an internal project. Clients never see those.
+
+The workflow is Open, Assigned, Investigating, In progress, Waiting on user, Resolved, Closed. The API only allows a step forward, a step back, closing, reopening a resolved ticket, and resolving straight from In progress. Assigning a member while the ticket is open sets it to Assigned. Clearing that assignee sets it back to Open. A client can close their own ticket, and can reopen it only from Resolved. They cannot move it through the staff steps, and they cannot rename it.
+
+Each ticket has a message thread. A member or admin can mark a message internal. The client payload omits those messages entirely, including when the client asks for the ticket again. A client who tries to post an internal note gets 403, and the note is not stored.
+
+The project ticket list filters by status, priority, and assignee. `/tickets` is My tickets for a client and the cross-project queue for a member or admin. The queue includes internal projects. A client who asks for it gets 403.
+
+A member or admin can turn a feature request into a feature. The new feature lands in Backlog, and the ticket keeps the link. Doing it again returns 409. A bug or a question cannot be converted.
+
+Files use the same R2 attachments as project files, with the ticket id stored on the row. They do not show up in the project's file list. Another client on the same shared project gets 404 if they request the file. The author and the staff can download it.
+
+Notifications are still not built.
 
 ## Phase 1 limits
 

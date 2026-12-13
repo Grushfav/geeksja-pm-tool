@@ -29,6 +29,9 @@ export function SiteHeader() {
               <Button asChild variant="ghost" size="sm">
                 <Link href="/projects">Projects</Link>
               </Button>
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/tickets">Tickets</Link>
+              </Button>
               {canWrite(role) ? (
                 <Button asChild variant="ghost" size="sm">
                   <Link href="/roadmap">Roadmap</Link>

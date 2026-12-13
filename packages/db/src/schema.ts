@@ -38,6 +38,8 @@ export const ticketStatus = pgEnum("ticket_status", [
   "resolved",
   "closed",
 ]);
+export const ticketType = pgEnum("ticket_type", ["bug", "feature_request", "question"]);
+export const ticketPriority = pgEnum("ticket_priority", ["low", "medium", "high", "urgent"]);
 
 export const userRoles = ["admin", "member", "client"] as const;
 export type UserRole = (typeof userRoles)[number];
@@ -193,8 +195,11 @@ export const tickets = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     assigneeId: text("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    featureId: uuid("feature_id").references(() => features.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     body: text("body").notNull(),
+    type: ticketType("type").notNull().default("question"),
+    priority: ticketPriority("priority").notNull().default("medium"),
     status: ticketStatus("status").notNull().default("open"),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
@@ -202,6 +207,9 @@ export const tickets = pgTable(
   (table) => [
     index("tickets_project_id_idx").on(table.projectId),
     index("tickets_status_idx").on(table.status),
+    index("tickets_author_id_idx").on(table.authorId),
+    index("tickets_assignee_id_idx").on(table.assigneeId),
+    index("tickets_feature_id_idx").on(table.featureId),
   ],
 );
 
@@ -216,6 +224,7 @@ export const ticketMessages = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     body: text("body").notNull(),
+    internal: boolean("internal").notNull().default(false),
     createdAt: timestamps.createdAt,
   },
   (table) => [index("ticket_messages_ticket_id_idx").on(table.ticketId)],
@@ -275,6 +284,7 @@ export const attachments = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
+    ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }),
     key: text("key").notNull(),
     filename: text("filename").notNull(),
     contentType: text("content_type").notNull(),
@@ -284,6 +294,7 @@ export const attachments = pgTable(
   (table) => [
     uniqueIndex("attachments_key_idx").on(table.key),
     index("attachments_project_id_idx").on(table.projectId),
+    index("attachments_ticket_id_idx").on(table.ticketId),
   ],
 );
 
@@ -324,7 +335,9 @@ export const featureUpdatesRelations = relations(featureUpdates, ({ one, many })
 export const ticketsRelations = relations(tickets, ({ one, many }) => ({
   project: one(projects, { fields: [tickets.projectId], references: [projects.id] }),
   author: one(users, { fields: [tickets.authorId], references: [users.id] }),
+  feature: one(features, { fields: [tickets.featureId], references: [features.id] }),
   messages: many(ticketMessages),
+  attachments: many(attachments),
 }));
 
 export const ticketMessagesRelations = relations(ticketMessages, ({ one }) => ({

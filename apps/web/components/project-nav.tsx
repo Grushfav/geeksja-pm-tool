@@ -18,6 +18,9 @@ export function ProjectNav({ projectId, projectName }: { projectId: string; proj
       <Link href={`/projects/${projectId}/board`} className="hover:text-foreground">
         Board
       </Link>
+      <Link href={`/projects/${projectId}/tickets`} className="hover:text-foreground">
+        Tickets
+      </Link>
     </nav>
   );
 }

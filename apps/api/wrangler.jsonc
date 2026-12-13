@@ -13,7 +13,7 @@
   // BETTER_AUTH_SECRET is not a var: set it with `wrangler secret put`.
   // Local `wrangler dev` can override APP_URL from apps/api/.dev.vars.
   "vars": {
-    "APP_URL": "https://geeksja-hub-web.grushfav.workers.dev",
+    "APP_URL": "https://www.geeksja.com",
     "ADMIN_EMAILS": "grushfav@gmail.com"
   },
   // Do not commit a database connection string.

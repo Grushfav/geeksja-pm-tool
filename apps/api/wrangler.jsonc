@@ -10,18 +10,18 @@
       "enabled": true
     }
   },
-  // Replace APP_URL with the deployed web origin before production deploy.
   // BETTER_AUTH_SECRET is not a var: set it with `wrangler secret put`.
+  // Local `wrangler dev` can override APP_URL from apps/api/.dev.vars.
   "vars": {
-    "APP_URL": "http://localhost:3000",
-    "ADMIN_EMAILS": ""
+    "APP_URL": "https://geeksja-hub-web.grushfav.workers.dev",
+    "ADMIN_EMAILS": "grushfav@gmail.com"
   },
-  // Replace id after `wrangler hyperdrive create`. Do not commit a real connection string.
+  // Do not commit a database connection string.
   // Local wrangler reads CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "11111111-1111-4111-8111-111111111111"
+      "id": "475fa68a6a0e49259ee4cda6e464fc15"
     }
   ],
   "r2_buckets": [

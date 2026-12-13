@@ -150,6 +150,7 @@ export const features = pgTable(
     priority: featurePriority("priority").notNull().default("medium"),
     targetDate: date("target_date", { mode: "string" }),
     assigneeId: text("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    position: integer("position").notNull().default(0),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
   },
@@ -157,6 +158,7 @@ export const features = pgTable(
     index("features_project_id_idx").on(table.projectId),
     index("features_project_status_idx").on(table.projectId, table.status),
     index("features_assignee_id_idx").on(table.assigneeId),
+    index("features_board_order_idx").on(table.projectId, table.status, table.position),
   ],
 );
 

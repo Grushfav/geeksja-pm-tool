@@ -14,6 +14,7 @@ import { createAuth, trustedOrigins, type Auth } from "./auth";
 import type { Database } from "./db";
 import { canWriteProjects, normalizeRole } from "./roles";
 import type { ObjectStore } from "./storage";
+import { registerBoard } from "./board";
 import { registerTracker } from "./tracker";
 
 type ProjectStatus = (typeof projectStatus.enumValues)[number];
@@ -275,6 +276,7 @@ export function createApp(options: AppOptions) {
   });
 
   registerTracker(app, options.db, (c, next) => requireUser(c, next, auth));
+  registerBoard(app, options.db);
 
   return app;
 }

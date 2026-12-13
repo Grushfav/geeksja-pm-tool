@@ -15,6 +15,13 @@
       "when": 1797181023008,
       "tag": "0001_dazzling_night_nurse",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797183232280,
+      "tag": "0002_feature_board_position",
+      "breakpoints": true
     }
   ]
 }

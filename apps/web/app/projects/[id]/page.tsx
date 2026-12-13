@@ -119,6 +119,9 @@ export default function ProjectPage() {
         <Button asChild variant="outline" size="sm">
           <Link href={`/projects/${project.id}/roadmap`}>Roadmap</Link>
         </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/projects/${project.id}/board`}>Board</Link>
+        </Button>
       </div>
 
       <section className="mt-12">

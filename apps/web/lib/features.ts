@@ -14,6 +14,7 @@ export type Feature = {
   targetDate: string | null;
   assigneeId: string | null;
   assigneeName: string | null;
+  position: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -94,4 +95,19 @@ export function isPastTarget(value: string | null, status: FeatureStatus) {
 
 export function wasEdited(createdAt: string, updatedAt: string) {
   return new Date(updatedAt).getTime() - new Date(createdAt).getTime() > 1000;
+}
+
+/** Place a card at `index` in `status` after removing it from its current column. */
+export function applyBoardMove(columns: RoadmapColumn[], featureId: string, status: FeatureStatus, index: number) {
+  const source = columns.flatMap((column) => column.features).find((feature) => feature.id === featureId);
+  if (!source) return columns;
+  const next = columns.map((column) => ({
+    ...column,
+    features: column.features.filter((feature) => feature.id !== featureId),
+  }));
+  const destination = next.find((column) => column.status === status);
+  if (!destination) return columns;
+  const at = Math.min(Math.max(index, 0), destination.features.length);
+  destination.features.splice(at, 0, { ...source, status });
+  return next;
 }

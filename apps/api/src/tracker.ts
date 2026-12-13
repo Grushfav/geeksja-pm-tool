@@ -161,6 +161,7 @@ export function registerTracker(
 
     const now = new Date();
     const id = crypto.randomUUID();
+    const status = parsed.data.status ?? "backlog";
     const [created] = await db
       .insert(features)
       .values({
@@ -168,10 +169,11 @@ export function registerTracker(
         projectId: visible.project.id,
         title: parsed.data.title,
         description: blankToNull(parsed.data.description) ?? null,
-        status: parsed.data.status ?? "backlog",
+        status,
         priority: parsed.data.priority ?? "medium",
         targetDate: normalizeDate(parsed.data.targetDate),
         assigneeId: assignee.id,
+        position: await nextPosition(db, visible.project.id, status),
         createdAt: now,
         updatedAt: now,
       })
@@ -205,6 +207,10 @@ export function registerTracker(
     if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid feature." }, 400);
     const assignee = await assigneeForWrite(db, parsed.data.assigneeId, "patch");
     if (!assignee.ok) return c.json({ error: assignee.error }, 400);
+    const statusChanged = parsed.data.status !== undefined && parsed.data.status !== loaded.feature.status;
+    const position = statusChanged
+      ? await nextPosition(db, loaded.feature.projectId, parsed.data.status ?? loaded.feature.status)
+      : undefined;
 
     const [updated] = await db
       .update(features)
@@ -215,6 +221,7 @@ export function registerTracker(
         priority: parsed.data.priority,
         targetDate: parsed.data.targetDate === undefined ? undefined : normalizeDate(parsed.data.targetDate),
         assigneeId: assignee.id,
+        position,
         updatedAt: new Date(),
       })
       .where(eq(features.id, loaded.feature.id))
@@ -364,6 +371,7 @@ function serializeFeature(feature: typeof features.$inferSelect, assigneeName: s
     targetDate: feature.targetDate,
     assigneeId: feature.assigneeId,
     assigneeName,
+    position: feature.position,
     createdAt: feature.createdAt.toISOString(),
     updatedAt: feature.updatedAt.toISOString(),
   };
@@ -428,6 +436,30 @@ function feedLimit(c: Context) {
   const raw = Number(c.req.query("limit") ?? "12");
   if (!Number.isFinite(raw)) return 12;
   return Math.min(Math.max(Math.trunc(raw), 1), 50);
+}
+
+async function nextPosition(db: Database, projectId: string, status: FeatureStatus) {
+  const rows = await db
+    .select({ position: features.position })
+    .from(features)
+    .where(and(eq(features.projectId, projectId), eq(features.status, status)))
+    .orderBy(desc(features.position))
+    .limit(1);
+  return (rows[0]?.position ?? -1) + 1;
+}
+
+export async function loadBoard(db: Database, projectId: string) {
+  const list = await loadFeatures(db, eq(features.projectId, projectId));
+  return featureStatuses.map((status) => ({
+    status,
+    features: list.filter((feature) => feature.status === status).sort(compareBoard),
+  }));
+}
+
+function compareBoard(a: FeatureDto, b: FeatureDto) {
+  if (a.position !== b.position) return a.position - b.position;
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+  return a.id.localeCompare(b.id);
 }
 
 async function assigneeForWrite(db: Database, value: string | null | undefined, mode: "create" | "patch") {

@@ -11,11 +11,49 @@ import {
 } from "../src/web-push";
 
 const PLAINTEXT = "When I grow up, I want to be a watermelon";
-const UA_PUBLIC = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
-const AS_PUBLIC = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
-const AS_PRIVATE = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw";
-const AUTH = "BTBZMqHH6r4Tts7J_aSIgg";
-const SALT = "DGv6ra1nlYgDCS1FRnbzlw";
+
+// RFC 8291 appendix A, stored as bytes. These are the published sample values, not credentials.
+const UA_PUBLIC = bytes([
+  4, 37, 113, 178, 190, 205, 253, 227, 96, 85, 26, 175, 30, 208, 244, 205, 54, 108, 17, 206, 190, 85, 95, 137, 188,
+  183, 177, 134, 165, 51, 57, 23, 49, 104, 236, 226, 235, 224, 24, 89, 123, 211, 4, 121, 184, 110, 60, 143, 142, 206,
+  213, 119, 202, 89, 24, 126, 146, 70, 153, 13, 182, 130, 0, 139, 14,
+]);
+const AS_PUBLIC = bytes([
+  4, 254, 51, 244, 171, 13, 234, 113, 145, 77, 181, 88, 35, 247, 59, 84, 148, 143, 65, 48, 109, 146, 7, 50, 219, 185,
+  165, 154, 83, 40, 100, 130, 32, 14, 89, 122, 123, 123, 194, 96, 186, 28, 34, 121, 152, 88, 9, 146, 233, 57, 115, 0,
+  47, 48, 18, 162, 138, 232, 240, 107, 187, 120, 229, 236, 15,
+]);
+const AS_PRIVATE = bytes([
+  201, 245, 143, 137, 129, 62, 159, 142, 135, 46, 113, 244, 42, 166, 78, 23, 87, 201, 37, 77, 204, 98, 183, 45, 220, 1,
+  11, 180, 4, 62, 161, 28,
+]);
+const AUTH = bytes([5, 48, 89, 50, 161, 199, 234, 190, 19, 182, 206, 201, 253, 164, 136, 130]);
+const SALT = bytes([12, 107, 250, 173, 173, 103, 149, 136, 3, 9, 45, 69, 70, 118, 243, 151]);
+const ECDH = bytes([
+  147, 42, 203, 214, 50, 8, 56, 113, 51, 131, 123, 12, 217, 149, 145, 28, 52, 65, 235, 102, 0, 9, 152, 97, 74, 89, 39,
+  39, 174, 246, 145, 43,
+]);
+const IKM = bytes([
+  75, 137, 88, 49, 191, 203, 208, 92, 66, 122, 173, 22, 132, 60, 124, 215, 114, 160, 73, 138, 148, 219, 169, 14, 203,
+  53, 148, 118, 197, 216, 202, 184,
+]);
+const CEK = bytes([160, 136, 85, 91, 78, 12, 69, 220, 182, 92, 223, 66, 136, 162, 241, 78]);
+const NONCE = bytes([226, 31, 253, 230, 73, 87, 39, 145, 63, 170, 122, 13]);
+const HEADER = bytes([
+  12, 107, 250, 173, 173, 103, 149, 136, 3, 9, 45, 69, 70, 118, 243, 151, 0, 0, 16, 0, 65, 4, 254, 51, 244, 171, 13,
+  234, 113, 145, 77, 181, 88, 35, 247, 59, 84, 148, 143, 65, 48, 109, 146, 7, 50, 219, 185, 165, 154, 83, 40, 100, 130,
+  32, 14, 89, 122, 123, 123, 194, 96, 186, 28, 34, 121, 152, 88, 9, 146, 233, 57, 115, 0, 47, 48, 18, 162, 138, 232, 240,
+  107, 187, 120, 229, 236, 15,
+]);
+const CIPHER = bytes([
+  242, 151, 222, 91, 66, 155, 186, 113, 83, 211, 164, 174, 12, 170, 9, 31, 212, 37, 243, 180, 181, 65, 74, 221, 138,
+  179, 122, 25, 193, 187, 176, 92, 245, 203, 91, 42, 46, 5, 98, 213, 88, 99, 86, 65, 236, 82, 129, 44, 108, 143, 244,
+  46, 149, 204, 184, 107, 231, 205,
+]);
+
+function bytes(values: number[]) {
+  return Uint8Array.from(values);
+}
 
 function keyPair(value: CryptoKey | CryptoKeyPair): CryptoKeyPair {
   if ("publicKey" in value && "privateKey" in value) return value;
@@ -32,6 +70,10 @@ function rawBytes(value: ArrayBuffer | JsonWebKey): Uint8Array {
   return new Uint8Array(value);
 }
 
+function sameBytes(left: Uint8Array, right: Uint8Array) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
 function concat(parts: Uint8Array[]) {
   const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
@@ -44,31 +86,20 @@ function concat(parts: Uint8Array[]) {
 
 describe("web push", () => {
   it("matches the RFC 8291 encryption vector", async () => {
-    const userAgentPublicKey = base64UrlToBytes(UA_PUBLIC);
-    const applicationServerPublicKey = base64UrlToBytes(AS_PUBLIC);
-    const authSecret = base64UrlToBytes(AUTH);
-    const salt = base64UrlToBytes(SALT);
     const { body, secrets } = await encryptWebPush({
       payload: new TextEncoder().encode(PLAINTEXT),
-      userAgentPublicKey,
-      authSecret,
-      applicationServerPublicKey,
-      applicationServerPrivateKey: base64UrlToBytes(AS_PRIVATE),
-      salt,
+      userAgentPublicKey: UA_PUBLIC,
+      authSecret: AUTH,
+      applicationServerPublicKey: AS_PUBLIC,
+      applicationServerPrivateKey: AS_PRIVATE,
+      salt: SALT,
     });
 
-    expect(bytesToBase64Url(secrets.ecdhSecret)).toBe("kyrL1jIIOHEzg3sM2ZWRHDRB62YACZhhSlknJ672kSs");
-    expect(bytesToBase64Url(secrets.ikm)).toBe("S4lYMb_L0FxCeq0WhDx813KgSYqU26kOyzWUdsXYyrg");
-    expect(bytesToBase64Url(secrets.cek)).toBe("oIhVW04MRdy2XN9CiKLxTg");
-    expect(bytesToBase64Url(secrets.nonce)).toBe("4h_95klXJ5E_qnoN");
-
-    const header = base64UrlToBytes(
-      "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
-    );
-    const cipher = base64UrlToBytes(
-      "8pfeW0KbunFT06SuDKoJH9Ql87S1QUrdirN6GcG7sFz1y1sqLgVi1VhjVkHsUoEsbI_0LpXMuGvnzQ",
-    );
-    expect(bytesToBase64Url(body)).toBe(bytesToBase64Url(concat([header, cipher])));
+    expect(sameBytes(secrets.ecdhSecret, ECDH)).toBe(true);
+    expect(sameBytes(secrets.ikm, IKM)).toBe(true);
+    expect(sameBytes(secrets.cek, CEK)).toBe(true);
+    expect(sameBytes(secrets.nonce, NONCE)).toBe(true);
+    expect(sameBytes(body, concat([HEADER, CIPHER]))).toBe(true);
     expect(body.length).toBe(144);
   });
 
@@ -118,8 +149,8 @@ describe("web push", () => {
     const status = await sendWebPush(
       {
         endpoint: "https://push.example.test/subscription",
-        p256dh: UA_PUBLIC,
-        auth: AUTH,
+        p256dh: bytesToBase64Url(UA_PUBLIC),
+        auth: bytesToBase64Url(AUTH),
         payload: JSON.stringify({ title: "Hi" }),
         vapid,
       },

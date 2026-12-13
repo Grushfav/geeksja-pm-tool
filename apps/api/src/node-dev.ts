@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
 import { createApp } from "./app";
+import { readVapidConfig } from "./web-push";
 import type { Database } from "./db";
 import { createFileBucket } from "./file-store";
 import { migrationsFolder, repoRoot } from "./paths";
@@ -81,6 +82,11 @@ const app = createApp({
     .split(",")
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean),
+  vapid: readVapidConfig({
+    VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+    VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+    VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+  }),
 });
 
 const port = Number(process.env.PORT ?? 8787);

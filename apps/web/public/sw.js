@@ -1,4 +1,4 @@
-const CACHE = "geeksja-shell-v1";
+const CACHE = "geeksja-shell-v2";
 const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -46,5 +46,53 @@ self.addEventListener("fetch", (event) => {
         return new Response("Offline", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
       }
     })(),
+  );
+});
+
+function notificationUrl(value) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/notifications";
+  return value;
+}
+
+self.addEventListener("push", (event) => {
+  let payload = { title: "GeeksJA", body: "You have a new notification.", url: "/notifications" };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.title === "string" && parsed.title) payload.title = parsed.title;
+        if (typeof parsed.body === "string") payload.body = parsed.body;
+        if (typeof parsed.url === "string") payload.url = parsed.url;
+      }
+    }
+  } catch {
+    // A push with a bad payload still shows the default notice.
+  }
+  const target = notificationUrl(payload.url);
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: target },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(notificationUrl(event.notification.data && event.notification.data.url), self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (new URL(client.url).origin !== self.location.origin || !("focus" in client)) continue;
+        if (typeof client.navigate === "function") {
+          return client.navigate(target).then((next) => (next && "focus" in next ? next.focus() : client.focus()));
+        }
+        return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(target);
+      return undefined;
+    }),
   );
 });

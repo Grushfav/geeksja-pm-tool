@@ -4,6 +4,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
 import type { Database } from "./db";
+import type { Notifier } from "./notify";
 import { canWriteProjects } from "./roles";
 import { featureStatuses, loadBoard } from "./tracker";
 
@@ -15,7 +16,7 @@ const moveSchema = z.object({
   index: z.number().int().min(0, "That place on the board is not valid.").max(500),
 });
 
-export function registerBoard(app: Hono<Authed>, db: Database) {
+export function registerBoard(app: Hono<Authed>, db: Database, notifier: Notifier) {
   app.get("/api/projects/:projectId/board", async (c) => {
     const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
@@ -37,9 +38,21 @@ export function registerBoard(app: Hono<Authed>, db: Database) {
     if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid move." }, 400);
     if (!UUID_RE.test(parsed.data.featureId)) return c.json({ error: "Feature not found." }, 404);
 
+    const current = await db
+      .select({ status: features.status })
+      .from(features)
+      .where(and(eq(features.id, parsed.data.featureId), eq(features.projectId, visible.project.id)))
+      .limit(1);
     const moved = await moveCard(db, visible.project.id, parsed.data.featureId, parsed.data.status, parsed.data.index);
     if (!moved) return c.json({ error: "Feature not found." }, 404);
     await db.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, visible.project.id));
+    if (current[0] && current[0].status !== parsed.data.status) {
+      await notifier.featureStatus({
+        actorId: c.get("userId"),
+        featureId: parsed.data.featureId,
+        status: parsed.data.status,
+      });
+    }
     return c.json({
       project: { id: visible.project.id, name: visible.project.name, visibility: visible.project.visibility },
       columns: await loadBoard(db, visible.project.id),

@@ -11,6 +11,9 @@
     }
   },
   // BETTER_AUTH_SECRET is not a var: set it with `wrangler secret put`.
+  // Web Push secrets, also via `wrangler secret put`, are optional:
+  // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
+  // Leave them unset to disable push. Generate a pair with `pnpm vapid:generate`.
   // Local `wrangler dev` can override APP_URL from apps/api/.dev.vars.
   "vars": {
     "APP_URL": "https://www.geeksja.com",

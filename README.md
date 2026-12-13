@@ -90,7 +90,7 @@ Copy `.env.example` to `.env` for the node processes. Never commit `.env`, `.dev
 
 `apps/api/wrangler.jsonc` records the live Worker config (no secrets):
 
-- `APP_URL` = `https://geeksja-hub-web.grushfav.workers.dev`
+- `APP_URL` = `https://www.geeksja.com`
 - `ADMIN_EMAILS` = `grushfav@gmail.com`
 - Hyperdrive id `475fa68a6a0e49259ee4cda6e464fc15`
 
@@ -123,7 +123,7 @@ Regenerate the placeholder icons with `node scripts/generate-icons.mjs`.
 
 Phase 1 is live:
 
-- Web: https://geeksja-hub-web.grushfav.workers.dev
+- Web: https://www.geeksja.com
 - API: https://geeksja-hub-api.grushfav.workers.dev
 
 `apps/web/cloudflare.config.ts` sets the production `API_URL` to that API origin. The web Worker still prefers the `API` service binding when it is present.
@@ -161,7 +161,7 @@ The steps below are how this deployment was created. Connection strings and `BET
 
    Use a different value than any local fallback, at least 32 characters. For `wrangler dev`, copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` and set the same name there. `.dev.vars` is gitignored.
 
-6. **Production `APP_URL`.** The committed value is `https://geeksja-hub-web.grushfav.workers.dev`, and `ADMIN_EMAILS` is `grushfav@gmail.com`. Better Auth rejects sign-in from an origin that does not match `APP_URL`, so change that var and redeploy the API if the web hostname changes.
+6. **Production `APP_URL`.** The committed value is `https://www.geeksja.com`, and `ADMIN_EMAILS` is `grushfav@gmail.com`. Better Auth rejects sign-in from an origin that does not match `APP_URL`, so change that var and redeploy the API if the web hostname changes.
 
 7. **Local Worker against Neon** (optional; `pnpm dev` does not need this):
 
@@ -184,7 +184,7 @@ The steps below are how this deployment was created. Connection strings and `BET
 
    Deploy the API before the web app so the service binding target exists. Workers Builds should use deploy command `pnpm --filter @geeksja/web deploy:vinext` and an empty build command, because vinext deploys with `cf`, not `wrangler deploy`.
 
-10. **Confirm `APP_URL`.** It is `https://geeksja-hub-web.grushfav.workers.dev` (scheme and host, no trailing slash). Redeploy the API after any change to that origin.
+10. **Confirm `APP_URL`.** It is `https://www.geeksja.com` (scheme and host, no trailing slash). Redeploy the API after any change to that origin.
 
 ## Tests
 

@@ -1,0 +1,24 @@
+import { Badge } from "@/components/ui/badge";
+import {
+  featurePriorityLabel,
+  featureStatusLabel,
+  formatDay,
+  isPastTarget,
+  type Feature,
+} from "@/lib/features";
+
+export function FeatureMeta({ feature, showStatus = true }: { feature: Feature; showStatus?: boolean }) {
+  const overdue = feature.targetDate ? isPastTarget(feature.targetDate, feature.status) : false;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      {showStatus ? <Badge tone={feature.status}>{featureStatusLabel[feature.status]}</Badge> : null}
+      <Badge tone={feature.priority}>{featurePriorityLabel[feature.priority]}</Badge>
+      {feature.targetDate ? (
+        <span className={overdue ? "text-destructive" : undefined}>
+          {overdue ? "Past target" : "Target"} {formatDay(feature.targetDate)}
+        </span>
+      ) : null}
+      <span>{feature.assigneeName ?? "Unassigned"}</span>
+    </div>
+  );
+}

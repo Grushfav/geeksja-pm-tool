@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
+import { featureStatusLabel, type Feature, type FeatureUpdate } from "@/lib/features";
 import {
   formatSize,
   formatWhen,
@@ -23,14 +24,22 @@ export default function ProjectPage() {
   const role = roleOf(data?.user);
   const [project, setProject] = useState<Project | null>(null);
   const [files, setFiles] = useState<Attachment[]>([]);
+  const [features, setFeatures] = useState<Feature[]>([]);
+  const [updates, setUpdates] = useState<FeatureUpdate[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const load = useCallback(async () => {
-    const body = await api<{ project: Project; attachments: Attachment[] }>(`/api/projects/${params.id}`);
+    const [body, featureBody, updateBody] = await Promise.all([
+      api<{ project: Project; attachments: Attachment[] }>(`/api/projects/${params.id}`),
+      api<{ features: Feature[] }>(`/api/projects/${params.id}/features`),
+      api<{ updates: FeatureUpdate[] }>(`/api/projects/${params.id}/updates?limit=8`),
+    ]);
     setProject(body.project);
     setFiles(body.attachments);
+    setFeatures(featureBody.features);
+    setUpdates(updateBody.updates);
   }, [params.id]);
 
   useEffect(() => {
@@ -102,6 +111,60 @@ export default function ProjectPage() {
       ) : (
         <p className="mt-8 text-muted-foreground">No description yet.</p>
       )}
+
+      <div className="mt-8 flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/projects/${project.id}/features`}>Features</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/projects/${project.id}/roadmap`}>Roadmap</Link>
+        </Button>
+      </div>
+
+      <section className="mt-12">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="font-serif text-2xl">Features</h2>
+          <Link href={`/projects/${project.id}/features`} className="text-sm text-primary hover:underline">
+            {features.length} total
+          </Link>
+        </div>
+        {features.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No features yet.</p> : null}
+        <ul className="mt-4 divide-y divide-border border-y border-border">
+          {features.slice(0, 5).map((feature) => (
+            <li key={feature.id}>
+              <Link
+                href={`/projects/${project.id}/features/${feature.id}`}
+                className="flex flex-wrap items-baseline justify-between gap-3 py-3 text-sm hover:bg-card"
+              >
+                <span className="font-medium">{feature.title}</span>
+                <span className="text-muted-foreground">
+                  {featureStatusLabel[feature.status]}
+                  {feature.assigneeName ? ` · ${feature.assigneeName}` : ""}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="mt-12">
+        <h2 className="font-serif text-2xl">Recent updates</h2>
+        {updates.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No progress posted yet.</p> : null}
+        <ul className="mt-4 grid gap-4">
+          {updates.map((update) => (
+            <li key={update.id} className="border-l-2 border-primary/40 pl-4">
+              <p className="text-sm text-muted-foreground">
+                <Link href={`/projects/${project.id}/features/${update.featureId}`} className="font-medium text-foreground hover:text-primary">
+                  {update.featureTitle}
+                </Link>
+                {" · "}
+                {update.authorName} · {formatWhen(update.createdAt)}
+              </p>
+              <p className="mt-1 max-w-2xl whitespace-pre-wrap text-sm leading-relaxed">{update.body}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="mt-12">
         <h2 className="font-serif text-2xl">Files</h2>

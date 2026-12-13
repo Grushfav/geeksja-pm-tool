@@ -1,6 +1,6 @@
 # GeeksJA Project Hub
 
-Phase 1 of the hub GeeksJA members and clients use to follow software projects. This slice covers accounts, projects, an installable PWA shell, and project files. Roadmaps, tickets, comments, and notifications are in the database so later phases can build on them, and they do not have API routes or pages yet.
+Phase 2 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. This phase adds the feature tracker, progress updates, comments, and roadmaps. Tickets and notifications are still schema only.
 
 The product plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -32,9 +32,9 @@ The browser talks only to the web origin. Session cookies stay first-party.
 
 | Role | What they can do |
 | --- | --- |
-| `member` | Create, edit, and delete projects. Upload and download files. |
-| `client` | Read projects marked **Shared with clients**, and download those files. |
-| `admin` | Same as a member. Granted only when the sign-up email is listed in `ADMIN_EMAILS`. |
+| `member` | Create, edit, and delete projects, features, and progress updates. Upload and download files. Comment. |
+| `client` | Read projects marked **Shared with clients**, including their features, updates, files, and roadmap. Comment there. Cannot change features or post updates. |
+| `admin` | Same as a member, and can delete any comment or progress update. Granted only when the sign-up email is listed in `ADMIN_EMAILS`. |
 
 Anyone can choose member or client at sign-up. That is enough for a private Phase 1 and should be tightened (invites, or an allow-list) before a public launch. The profile update endpoint cannot change `role`. Passwords are email and password, at least 8 characters. Email verification is off until a mailer exists.
 
@@ -105,13 +105,18 @@ export DATABASE_URL_UNPOOLED='postgres://USER:PASSWORD@ep-example.region.aws.neo
 pnpm db:migrate
 ```
 
-Tables in this migration:
+`0000_orange_silvermane` is already applied in production. Do not edit it.
+
+`0001_dazzling_night_nurse` is the Phase 2 migration. Apply it to Neon **before** deploying this API. It adds feature priority, target date, and assignee; `updated_at` on updates and comments; a `feature_update_id` on comments; and a check that each comment points at exactly one target (project, feature, update, or ticket). Phase 1 never wrote comments, so that table should be empty. If a row is missing a target, the migration stops until that row is fixed.
+
+Tables:
 
 - Better Auth: `users` (includes `role`), `sessions`, `accounts`, `verifications`
-- Phase 1 features: `projects`, `attachments`
-- Later phases, schema only: `features`, `feature_updates`, `comments`, `tickets`, `ticket_messages`, `notifications`
+- Projects and files: `projects`, `attachments`
+- Phase 2: `features`, `feature_updates`, `comments`
+- Later phases, schema only: `tickets`, `ticket_messages`, `notifications`
 
-Feature status follows the plan's roadmap statuses (backlog through released). Ticket status follows the plan's workflow (open through closed).
+Feature status follows the plan's roadmap (backlog, planned, development, testing, ready, released). Priority is low, medium, high, or urgent. Ticket status follows the plan's workflow (open through closed) and is unused.
 
 ## PWA
 
@@ -188,12 +193,28 @@ The steps below are how this deployment was created. Connection strings and `BET
 
 ## Tests
 
-`pnpm test` signs up members, clients, and an admin email against PGlite, then checks:
+`pnpm test` signs up members, clients, and an admin email against PGlite, then checks projects and the Phase 2 tracker:
 
-- anonymous project reads and writes return 401
+- anonymous project, feature, comment, and roadmap calls return 401
 - a member can create, update, delete, upload, and download
-- a client sees only shared projects and cannot write
+- a member can create, edit, and delete features, post and edit their own updates, and comment
+- a client sees only shared projects, including their features, updates, and roadmap, and cannot change them or post updates
+- a client can comment on a shared feature or update, edit and delete their own comment, and cannot edit someone else's
+- another member cannot delete that comment or update; an admin can delete either
+- the cross-project roadmap is 403 for a client and includes internal projects for a member
 - `ADMIN_EMAILS` wins over the requested role, and a later profile update cannot change it
+
+## Phase 2
+
+Features belong to a project. Each one has a title, description, roadmap status, priority, optional target date, and optional assignee (a member or an admin). Members and admins manage them. The project page lists recent features and the eight latest progress updates.
+
+A progress update is a short note on a feature. The feature page shows them newest first. The project page shows the same feed across features. The author can edit or delete their own note. An admin can delete any note, and cannot rewrite someone else's words.
+
+Comments are flat. One comment points at either a feature or one update, which is what the database check enforces. Anyone who can see the project can comment, including clients on shared projects. The author can edit and delete their own comment. An admin can delete any comment.
+
+The project roadmap is six columns, Backlog through Released. Clients see it for shared projects. `/roadmap` is the cross-project overview for members and admins: a count per status, and the features currently planned, in development, in testing, or ready. Clients receive 403.
+
+Internal projects stay hidden from clients, including their features, updates, comments, and roadmap. The API returns 404, the same as a missing project.
 
 ## Phase 1 limits
 

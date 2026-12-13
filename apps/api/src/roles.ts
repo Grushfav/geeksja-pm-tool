@@ -7,6 +7,7 @@ export function normalizeRole(value: unknown): UserRole {
   return "client";
 }
 
+/** Members and admins manage projects, features, and progress updates. */
 export function canWriteProjects(role: UserRole) {
   return role === "admin" || role === "member";
 }

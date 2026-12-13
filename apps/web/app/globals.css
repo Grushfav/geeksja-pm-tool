@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f3efe6;
+  --foreground: #1c1915;
+  --card: #faf7f1;
+  --card-foreground: #1c1915;
+  --primary: #0c6b52;
+  --primary-foreground: #f6f3ec;
+  --secondary: #e7e0d4;
+  --secondary-foreground: #1c1915;
+  --muted: #e7e0d4;
+  --muted-foreground: #5e584f;
+  --accent: #e7e0d4;
+  --accent-foreground: #1c1915;
+  --destructive: #8d2f2f;
+  --border: #e4dacb;
+  --input: #d9cebf;
+  --ring: #0c6b52;
+  --radius: 0.7rem;
+  --gold: #8a6a2f;
+  --gold-soft: #f3e6c8;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --font-sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+  --font-serif: "Fraunces", "Iowan Old Style", Palatino, serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: #cfe5dc;
+}

@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   check,
+  date,
   index,
   integer,
   pgEnum,
@@ -27,6 +28,7 @@ export const featureStatus = pgEnum("feature_status", [
   "ready",
   "released",
 ]);
+export const featurePriority = pgEnum("feature_priority", ["low", "medium", "high", "urgent"]);
 export const ticketStatus = pgEnum("ticket_status", [
   "open",
   "assigned",
@@ -145,10 +147,17 @@ export const features = pgTable(
     title: text("title").notNull(),
     description: text("description"),
     status: featureStatus("status").notNull().default("backlog"),
+    priority: featurePriority("priority").notNull().default("medium"),
+    targetDate: date("target_date", { mode: "string" }),
+    assigneeId: text("assignee_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
   },
-  (table) => [index("features_project_id_idx").on(table.projectId)],
+  (table) => [
+    index("features_project_id_idx").on(table.projectId),
+    index("features_project_status_idx").on(table.projectId, table.status),
+    index("features_assignee_id_idx").on(table.assigneeId),
+  ],
 );
 
 export const featureUpdates = pgTable(
@@ -163,8 +172,12 @@ export const featureUpdates = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     body: text("body").notNull(),
     createdAt: timestamps.createdAt,
+    updatedAt: timestamps.updatedAt,
   },
-  (table) => [index("feature_updates_feature_id_idx").on(table.featureId)],
+  (table) => [
+    index("feature_updates_feature_id_idx").on(table.featureId),
+    index("feature_updates_created_at_idx").on(table.createdAt),
+  ],
 );
 
 export const tickets = pgTable(
@@ -216,13 +229,20 @@ export const comments = pgTable(
     body: text("body").notNull(),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
     featureId: uuid("feature_id").references(() => features.id, { onDelete: "cascade" }),
+    featureUpdateId: uuid("feature_update_id").references(() => featureUpdates.id, { onDelete: "cascade" }),
     ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }),
     createdAt: timestamps.createdAt,
+    updatedAt: timestamps.updatedAt,
   },
   (table) => [
     index("comments_project_id_idx").on(table.projectId),
     index("comments_feature_id_idx").on(table.featureId),
+    index("comments_feature_update_id_idx").on(table.featureUpdateId),
     index("comments_ticket_id_idx").on(table.ticketId),
+    check(
+      "comments_one_target_check",
+      sql`num_nonnulls(${table.projectId}, ${table.featureId}, ${table.featureUpdateId}, ${table.ticketId}) = 1`,
+    ),
   ],
 );
 
@@ -288,12 +308,15 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
 
 export const featuresRelations = relations(features, ({ one, many }) => ({
   project: one(projects, { fields: [features.projectId], references: [projects.id] }),
+  assignee: one(users, { fields: [features.assigneeId], references: [users.id] }),
   updates: many(featureUpdates),
+  comments: many(comments),
 }));
 
-export const featureUpdatesRelations = relations(featureUpdates, ({ one }) => ({
+export const featureUpdatesRelations = relations(featureUpdates, ({ one, many }) => ({
   feature: one(features, { fields: [featureUpdates.featureId], references: [features.id] }),
   author: one(users, { fields: [featureUpdates.authorId], references: [users.id] }),
+  comments: many(comments),
 }));
 
 export const ticketsRelations = relations(tickets, ({ one, many }) => ({
@@ -305,6 +328,12 @@ export const ticketsRelations = relations(tickets, ({ one, many }) => ({
 export const ticketMessagesRelations = relations(ticketMessages, ({ one }) => ({
   ticket: one(tickets, { fields: [ticketMessages.ticketId], references: [tickets.id] }),
   author: one(users, { fields: [ticketMessages.authorId], references: [users.id] }),
+}));
+
+export const commentsRelations = relations(comments, ({ one }) => ({
+  author: one(users, { fields: [comments.authorId], references: [users.id] }),
+  feature: one(features, { fields: [comments.featureId], references: [features.id] }),
+  featureUpdate: one(featureUpdates, { fields: [comments.featureUpdateId], references: [featureUpdates.id] }),
 }));
 
 export const attachmentsRelations = relations(attachments, ({ one }) => ({

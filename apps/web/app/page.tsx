@@ -9,7 +9,7 @@ export default function HomePage() {
           See what GeeksJA is building.
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-          Projects, who they are for, and the files that belong with them. Roadmaps, tickets, and release notes come next.
+          Projects, the features moving through them, and a roadmap you can follow. Tickets and release notes come next.
         </p>
         <div className="mt-8">
           <HomeActions />
@@ -24,6 +24,9 @@ export default function HomePage() {
         </li>
         <li>
           <span className="font-medium">Files.</span> Notes and images stay on the project they belong to.
+        </li>
+        <li>
+          <span className="font-medium">Roadmap.</span> Each feature moves from backlog to released, with updates along the way.
         </li>
       </ul>
     </div>

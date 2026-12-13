@@ -9,16 +9,17 @@ import { and, desc, eq } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
+import { blankToNull, findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
 import { createAuth, trustedOrigins, type Auth } from "./auth";
 import type { Database } from "./db";
-import { canWriteProjects, normalizeRole, type UserRole } from "./roles";
+import { canWriteProjects, normalizeRole } from "./roles";
 import type { ObjectStore } from "./storage";
+import { registerTracker } from "./tracker";
 
 type ProjectStatus = (typeof projectStatus.enumValues)[number];
 type ProjectVisibility = (typeof projectVisibility.enumValues)[number];
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const allowedTypes = new Set([
   "image/png",
@@ -46,10 +47,7 @@ const updateProjectSchema = createProjectSchema
     message: "Provide a field to update.",
   });
 
-type Variables = {
-  userId: string;
-  role: UserRole;
-};
+type Variables = SessionVariables;
 
 export type AppOptions = {
   db: Database;
@@ -276,6 +274,8 @@ export function createApp(options: AppOptions) {
     return new Response(object.body, { headers });
   });
 
+  registerTracker(app, options.db, (c, next) => requireUser(c, next, auth));
+
   return app;
 }
 
@@ -308,20 +308,6 @@ function rewriteAuthRequest(request: Request, appUrl: string, origins: string[])
   return new Request(rewritten, init);
 }
 
-async function readJson(request: Request) {
-  try {
-    return (await request.json()) as unknown;
-  } catch {
-    return Response.json({ error: "Expected JSON." }, { status: 400 });
-  }
-}
-
-function blankToNull(value: string | undefined) {
-  if (value === undefined) return undefined;
-  const trimmed = value.trim();
-  return trimmed.length ? trimmed : null;
-}
-
 function slugify(name: string) {
   const base = name
     .toLowerCase()
@@ -341,20 +327,6 @@ async function uniqueSlug(db: Database, name: string) {
     slug = `${base}-${attempt}`;
   }
   return `${base}-${crypto.randomUUID().slice(0, 8)}`;
-}
-
-async function findVisibleProject(db: Database, id: string, role: UserRole) {
-  if (!UUID_RE.test(id)) return null;
-  const rows = await db
-    .select({ project: projects, ownerName: users.name })
-    .from(projects)
-    .innerJoin(users, eq(projects.ownerId, users.id))
-    .where(eq(projects.id, id))
-    .limit(1);
-  const row = rows[0];
-  if (!row) return null;
-  if (role === "client" && row.project.visibility !== "shared") return null;
-  return row;
 }
 
 function serializeProject(

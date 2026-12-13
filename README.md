@@ -88,12 +88,13 @@ Copy `.env.example` to `.env` for the node processes. Never commit `.env`, `.dev
 | `CLOUDFLARE_ACCOUNT_ID` | Web deploy | Account for `cf` / vinext deploy. Or set `accountId` in `cloudflare.config.ts`. |
 | `CLOUDFLARE_API_TOKEN` | CI deploy | Token with the Edit Cloudflare Workers permission. Locally, `cf auth login`. |
 
-`apps/api/wrangler.jsonc` vars today:
+`apps/api/wrangler.jsonc` records the live Worker config (no secrets):
 
-- `APP_URL` = `http://localhost:3000` (change this before a production deploy)
-- `ADMIN_EMAILS` = empty
+- `APP_URL` = `https://geeksja-hub-web.grushfav.workers.dev`
+- `ADMIN_EMAILS` = `grushfav@gmail.com`
+- Hyperdrive id `475fa68a6a0e49259ee4cda6e464fc15`
 
-The Hyperdrive binding id is the placeholder `11111111-1111-4111-8111-111111111111`. Replace it after you create the real configuration. The R2 binding name is `ATTACHMENTS` and the bucket name is `geeksja-hub-attachments`.
+The R2 binding name is `ATTACHMENTS` and the bucket name is `geeksja-hub-attachments`. `BETTER_AUTH_SECRET` stays a Wrangler secret.
 
 ## Migrations
 
@@ -118,9 +119,18 @@ Feature status follows the plan's roadmap statuses (backlog through released). T
 
 Regenerate the placeholder icons with `node scripts/generate-icons.mjs`.
 
+## Deployed
+
+Phase 1 is live:
+
+- Web: https://geeksja-hub-web.grushfav.workers.dev
+- API: https://geeksja-hub-api.grushfav.workers.dev
+
+`apps/web/cloudflare.config.ts` sets the production `API_URL` to that API origin. The web Worker still prefers the `API` service binding when it is present.
+
 ## What you still need to create
 
-No Cloudflare or Neon resources are created by this repo. Do these in order when you are ready to deploy.
+The steps below are how this deployment was created. Connection strings and `BETTER_AUTH_SECRET` are not in the repo.
 
 1. **Neon database.** Create a project and a database. Copy the **direct** connection string (the host must not contain `-pooler`). Keep the pooled string for other app hosts if you want it, but not for this Worker.
 
@@ -132,7 +142,7 @@ No Cloudflare or Neon resources are created by this repo. Do these in order when
    npx wrangler hyperdrive create geeksja-hub --connection-string="$DATABASE_URL_UNPOOLED"
    ```
 
-   Put the printed id in `apps/api/wrangler.jsonc` under `hyperdrive[0].id`, replacing the placeholder. Hyperdrive should use the direct string because it pools on its own.
+   The live id is already in `apps/api/wrangler.jsonc`. Hyperdrive should use the direct string because it pools on its own.
 
 4. **R2 bucket.**
 
@@ -151,7 +161,7 @@ No Cloudflare or Neon resources are created by this repo. Do these in order when
 
    Use a different value than any local fallback, at least 32 characters. For `wrangler dev`, copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` and set the same name there. `.dev.vars` is gitignored.
 
-6. **Production `APP_URL`.** Set `vars.APP_URL` in `apps/api/wrangler.jsonc` to the web origin you will deploy (for example `https://hub.example.com`). Set `ADMIN_EMAILS` to the people who should be admins. Deploy the API **after** the web origin is final, or redeploy once it is, because Better Auth rejects sign-in from an origin that does not match `APP_URL`.
+6. **Production `APP_URL`.** The committed value is `https://geeksja-hub-web.grushfav.workers.dev`, and `ADMIN_EMAILS` is `grushfav@gmail.com`. Better Auth rejects sign-in from an origin that does not match `APP_URL`, so change that var and redeploy the API if the web hostname changes.
 
 7. **Local Worker against Neon** (optional; `pnpm dev` does not need this):
 
@@ -166,7 +176,7 @@ No Cloudflare or Neon resources are created by this repo. Do these in order when
    pnpm --filter @geeksja/api exec wrangler deploy
    ```
 
-9. **Deploy the web Worker.** Authenticate with `pnpm --filter @geeksja/web exec cf auth login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. In `apps/web/cloudflare.config.ts`, point the production `API_URL` text binding at the deployed API origin. Traffic from the web Worker uses the `API` service binding to `geeksja-hub-api`; the text value is the fallback when that binding is not there.
+9. **Deploy the web Worker.** Authenticate with `pnpm --filter @geeksja/web exec cf auth login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Production `API_URL` is `https://geeksja-hub-api.grushfav.workers.dev`. Traffic from the web Worker uses the `API` service binding to `geeksja-hub-api`; the text value is the fallback when that binding is not there.
 
    ```sh
    pnpm --filter @geeksja/web deploy:vinext
@@ -174,7 +184,7 @@ No Cloudflare or Neon resources are created by this repo. Do these in order when
 
    Deploy the API before the web app so the service binding target exists. Workers Builds should use deploy command `pnpm --filter @geeksja/web deploy:vinext` and an empty build command, because vinext deploys with `cf`, not `wrangler deploy`.
 
-10. **Confirm `APP_URL`.** After the web hostname exists, set the API `APP_URL` to that exact origin (scheme, host, no trailing slash) and deploy the API again.
+10. **Confirm `APP_URL`.** It is `https://geeksja-hub-web.grushfav.workers.dev` (scheme and host, no trailing slash). Redeploy the API after any change to that origin.
 
 ## Tests
 

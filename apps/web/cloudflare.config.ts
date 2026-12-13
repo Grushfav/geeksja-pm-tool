@@ -21,9 +21,8 @@ export default defineConfig(({ mode }) => ({
       // Same-account fetch to the Hono API Worker. Deploy that Worker first.
       API: bindings.worker({ worker: "geeksja-hub-api" }),
       // Used when the service binding is absent (local `next dev`).
-      // Replace the production value with the deployed API origin before going live.
       API_URL: bindings.text(
-        mode === "production" ? "https://geeksja-hub-api.example.workers.dev" : localApiUrl,
+        mode === "production" ? "https://geeksja-hub-api.grushfav.workers.dev" : localApiUrl,
       ),
     },
   }),

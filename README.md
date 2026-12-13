@@ -1,6 +1,6 @@
 # GeeksJA Project Hub
 
-Phase 2 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. This phase adds the feature tracker, progress updates, comments, and roadmaps. Tickets and notifications are still schema only.
+Phase 3 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. This phase adds a Kanban board for each project. Tickets and notifications are still schema only.
 
 The product plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -32,13 +32,13 @@ The browser talks only to the web origin. Session cookies stay first-party.
 
 | Role | What they can do |
 | --- | --- |
-| `member` | Create, edit, and delete projects, features, and progress updates. Upload and download files. Comment. |
-| `client` | Read projects marked **Shared with clients**, including their features, updates, files, and roadmap. Comment there. Cannot change features or post updates. |
+| `member` | Create, edit, and delete projects, features, and progress updates. Reorder the board. Upload and download files. Comment. |
+| `client` | Read projects marked **Shared with clients**, including their features, updates, files, roadmap, and board. The board is read only. Comment there. Cannot change features, move cards, or post updates. |
 | `admin` | Same as a member, and can delete any comment or progress update. Granted only when the sign-up email is listed in `ADMIN_EMAILS`. |
 
 Anyone can choose member or client at sign-up. That is enough for a private Phase 1 and should be tightened (invites, or an allow-list) before a public launch. The profile update endpoint cannot change `role`. Passwords are email and password, at least 8 characters. Email verification is off until a mailer exists.
 
-Internal projects are hidden from clients as "not found", including their files.
+Internal projects are hidden from clients as "not found", including their files, features, and board.
 
 ## Local development
 
@@ -107,7 +107,9 @@ pnpm db:migrate
 
 `0000_orange_silvermane` is already applied in production. Do not edit it.
 
-`0001_dazzling_night_nurse` is the Phase 2 migration. Apply it to Neon **before** deploying this API. It adds feature priority, target date, and assignee; `updated_at` on updates and comments; a `feature_update_id` on comments; and a check that each comment points at exactly one target (project, feature, update, or ticket). Phase 1 never wrote comments, so that table should be empty. If a row is missing a target, the migration stops until that row is fixed.
+`0001_dazzling_night_nurse` is the Phase 2 migration. It is already applied in production. Do not edit it. It adds feature priority, target date, and assignee; `updated_at` on updates and comments; a `feature_update_id` on comments; and a check that each comment points at exactly one target (project, feature, update, or ticket).
+
+`0002_feature_board_position` is the Phase 3 migration. Apply it to Neon **before** deploying this API. It adds `features.position` (integer, not null, default 0) and an index on project, status, and position. Existing features stay at position 0. The board breaks those ties by creation time until someone moves a card.
 
 Tables:
 
@@ -198,7 +200,10 @@ The steps below are how this deployment was created. Connection strings and `BET
 - anonymous project, feature, comment, and roadmap calls return 401
 - a member can create, update, delete, upload, and download
 - a member can create, edit, and delete features, post and edit their own updates, and comment
-- a client sees only shared projects, including their features, updates, and roadmap, and cannot change them or post updates
+- a client sees only shared projects, including their features, updates, roadmap, and board, and cannot change them, move cards, or post updates
+- a member can reorder cards inside a column and move them to another column; the order is stored on `features.position`
+- changing a feature's status from the feature form places it at the end of the new column
+- a client who tries to move a card on a shared project gets 403, and an internal board is 404
 - a client can comment on a shared feature or update, edit and delete their own comment, and cannot edit someone else's
 - another member cannot delete that comment or update; an admin can delete either
 - the cross-project roadmap is 403 for a client and includes internal projects for a member
@@ -215,6 +220,18 @@ Comments are flat. One comment points at either a feature or one update, which i
 The project roadmap is six columns, Backlog through Released. Clients see it for shared projects. `/roadmap` is the cross-project overview for members and admins: a count per status, and the features currently planned, in development, in testing, or ready. Clients receive 403.
 
 Internal projects stay hidden from clients, including their features, updates, comments, and roadmap. The API returns 404, the same as a missing project.
+
+## Phase 3
+
+Each project has a board at `/projects/:id/board`, linked beside the roadmap on the project page and in the project nav. The columns are the roadmap statuses, Backlog through Released. A card shows the title, priority, assignee, and target date, and opens the feature.
+
+Members and admins drag a card by its handle. The drag uses pointer events, so a mouse and a finger both work. Each card also has a Move menu: up, down, or into another column. That menu is the keyboard path, and it is the reliable path when a drag would fight scrolling. On a phone the columns stack. On a wider screen they sit in a row and scroll sideways.
+
+The board updates immediately. If the save fails, it returns to the order from before the move.
+
+Order is `features.position` inside a status. A new feature, and a feature whose status changes on the feature form, lands at the end of that column. The roadmap and the feature list still sort by priority and target date. The board is the view that keeps a hand-set order.
+
+Clients see the board for shared projects and cannot move cards. `POST /api/projects/:id/board/moves` returns 403 for them. An internal project is 404, including the move.
 
 ## Phase 1 limits
 

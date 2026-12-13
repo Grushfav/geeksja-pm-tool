@@ -15,8 +15,11 @@ import type { Database } from "./db";
 import { canWriteProjects, normalizeRole } from "./roles";
 import type { ObjectStore } from "./storage";
 import { registerBoard } from "./board";
+import { createNotifier } from "./notify";
+import { registerNotifications } from "./notifications";
 import { registerTickets, ticketFileVisible } from "./tickets";
 import { registerTracker } from "./tracker";
+import { sendWebPush, usableVapid, type PushRequest, type VapidKeys } from "./web-push";
 
 type ProjectStatus = (typeof projectStatus.enumValues)[number];
 type ProjectVisibility = (typeof projectVisibility.enumValues)[number];
@@ -57,6 +60,8 @@ export type AppOptions = {
   appUrl: string;
   secret: string;
   adminEmails: string[];
+  vapid?: VapidKeys | null;
+  sendPush?: (request: PushRequest) => Promise<number>;
 };
 
 export function createApp(options: AppOptions) {
@@ -281,9 +286,16 @@ export function createApp(options: AppOptions) {
   });
 
   const guard = (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => requireUser(c, next, auth);
-  registerTracker(app, options.db, guard);
-  registerBoard(app, options.db);
-  registerTickets(app, options.db, options.store, guard);
+  const vapid = usableVapid(options.vapid);
+  const notifier = createNotifier({
+    db: options.db,
+    vapid,
+    sendPush: options.sendPush ?? sendWebPush,
+  });
+  registerTracker(app, options.db, guard, notifier);
+  registerBoard(app, options.db, notifier);
+  registerTickets(app, options.db, options.store, guard, notifier);
+  registerNotifications(app, options.db, guard, vapid);
 
   return app;
 }

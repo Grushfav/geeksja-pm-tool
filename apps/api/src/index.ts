@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
 import { createApp } from "./app";
 import type { ObjectStore } from "./storage";
+import { readVapidConfig } from "./web-push";
 
 type Bindings = {
   HYPERDRIVE?: { connectionString?: string };
@@ -12,6 +13,9 @@ type Bindings = {
   BETTER_AUTH_SECRET?: string;
   APP_URL?: string;
   ADMIN_EMAILS?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 };
 
 function connectionString(env: Bindings) {
@@ -87,6 +91,7 @@ export default {
         appUrl: env.APP_URL || "http://localhost:3000",
         secret: env.BETTER_AUTH_SECRET,
         adminEmails: adminEmails(env.ADMIN_EMAILS),
+        vapid: readVapidConfig(env),
       });
       return await app.fetch(request);
     } finally {

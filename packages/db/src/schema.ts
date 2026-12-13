@@ -257,6 +257,9 @@ export const comments = pgTable(
   ],
 );
 
+export const notificationCategories = ["features", "updates", "comments", "tickets"] as const;
+export type NotificationCategory = (typeof notificationCategories)[number];
+
 export const notifications = pgTable(
   "notifications",
   {
@@ -271,7 +274,44 @@ export const notifications = pgTable(
     readAt: timestamp("read_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamps.createdAt,
   },
-  (table) => [index("notifications_user_id_idx").on(table.userId)],
+  (table) => [
+    index("notifications_user_id_idx").on(table.userId),
+    index("notifications_user_created_idx").on(table.userId, table.createdAt),
+    index("notifications_user_unread_idx").on(table.userId).where(sql`${table.readAt} is null`),
+  ],
+);
+
+export const notificationPreferences = pgTable("notification_preferences", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  featuresInApp: boolean("features_in_app").notNull().default(true),
+  featuresPush: boolean("features_push").notNull().default(true),
+  updatesInApp: boolean("updates_in_app").notNull().default(true),
+  updatesPush: boolean("updates_push").notNull().default(true),
+  commentsInApp: boolean("comments_in_app").notNull().default(true),
+  commentsPush: boolean("comments_push").notNull().default(true),
+  ticketsInApp: boolean("tickets_in_app").notNull().default(true),
+  ticketsPush: boolean("tickets_push").notNull().default(true),
+  updatedAt: timestamps.updatedAt,
+});
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [
+    uniqueIndex("push_subscriptions_endpoint_idx").on(table.endpoint),
+    index("push_subscriptions_user_id_idx").on(table.userId),
+  ],
 );
 
 export const attachments = pgTable(
@@ -298,10 +338,16 @@ export const attachments = pgTable(
   ],
 );
 
-export const usersRelations = relations(users, ({ many }) => ({
+export const usersRelations = relations(users, ({ many, one }) => ({
   sessions: many(sessions),
   accounts: many(accounts),
   projects: many(projects),
+  notifications: many(notifications),
+  pushSubscriptions: many(pushSubscriptions),
+  notificationPreference: one(notificationPreferences, {
+    fields: [users.id],
+    references: [notificationPreferences.userId],
+  }),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -354,4 +400,16 @@ export const commentsRelations = relations(comments, ({ one }) => ({
 export const attachmentsRelations = relations(attachments, ({ one }) => ({
   project: one(projects, { fields: [attachments.projectId], references: [projects.id] }),
   user: one(users, { fields: [attachments.userId], references: [users.id] }),
+}));
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, { fields: [notifications.userId], references: [users.id] }),
+}));
+
+export const notificationPreferencesRelations = relations(notificationPreferences, ({ one }) => ({
+  user: one(users, { fields: [notificationPreferences.userId], references: [users.id] }),
+}));
+
+export const pushSubscriptionsRelations = relations(pushSubscriptions, ({ one }) => ({
+  user: one(users, { fields: [pushSubscriptions.userId], references: [users.id] }),
 }));

@@ -1,6 +1,6 @@
 # GeeksJA Project Hub
 
-Phase 4 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. The Kanban board comes from Phase 3. This phase adds tickets and the conversation on each one. Notifications are still schema only.
+Phase 5 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. The Kanban board comes from Phase 3. Tickets and their conversations come from Phase 4. This phase adds in-app notifications and optional Web Push.
 
 The product plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -68,6 +68,7 @@ To use Neon or any Postgres instead, set `DATABASE_URL` in `.env` (see `.env.exa
 | `pnpm lint` | ESLint |
 | `pnpm build` | Typecheck the schema, bundle the API with `wrangler deploy --dry-run`, and build the web Worker with vinext |
 | `pnpm db:migrate` | Apply SQL migrations with `DATABASE_URL_UNPOOLED` |
+| `pnpm vapid:generate` | Print a new VAPID key pair. Does not write a file. |
 | `pnpm --filter @geeksja/api dev:worker` | Run the API inside `workerd` (`wrangler dev`) |
 | `pnpm --filter @geeksja/web dev:vinext` | Run the UI inside the Cloudflare Vite plugin (port 3001) |
 | `pnpm --filter @geeksja/web deploy:vinext` | Deploy the web Worker |
@@ -83,6 +84,9 @@ Copy `.env.example` to `.env` for the node processes. Never commit `.env`, `.dev
 | `DATABASE_URL` | Node API and optional local Hyperdrive | Postgres connection for `pnpm dev`. Unset means local PGlite. |
 | `DATABASE_URL_UNPOOLED` | Migrations and Hyperdrive create | Direct Neon host, **without** `-pooler`. `pnpm db:migrate` refuses a pooler host. |
 | `BETTER_AUTH_SECRET` | API Worker secret | 32+ random characters. `wrangler secret put BETTER_AUTH_SECRET` for the deployed API. Local Wrangler reads it from `apps/api/.dev.vars`. |
+| `VAPID_PUBLIC_KEY` | API Worker secret | Optional. Uncompressed P-256 public key, base64url. With the other two VAPID values, turns on Web Push. |
+| `VAPID_PRIVATE_KEY` | API Worker secret | Optional. 32-byte P-256 private key, base64url. Never commit it. |
+| `VAPID_SUBJECT` | API Worker secret | Optional. `mailto:` address or `https:` URL sent with each push. Example: `mailto:grushfav@gmail.com`. |
 | `ADMIN_EMAILS` | API var | Comma-separated emails that become `admin` at sign-up. Not a secret. |
 | `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` | Shell, for `wrangler dev` | Direct Postgres URL the local Worker uses instead of Hyperdrive. Overrides any `localConnectionString`. |
 | `CLOUDFLARE_ACCOUNT_ID` | Web deploy | Account for `cf` / vinext deploy. Or set `accountId` in `cloudflare.config.ts`. |
@@ -94,7 +98,7 @@ Copy `.env.example` to `.env` for the node processes. Never commit `.env`, `.dev
 - `ADMIN_EMAILS` = `grushfav@gmail.com`
 - Hyperdrive id `475fa68a6a0e49259ee4cda6e464fc15`
 
-The R2 binding name is `ATTACHMENTS` and the bucket name is `geeksja-hub-attachments`. `BETTER_AUTH_SECRET` stays a Wrangler secret.
+The R2 binding name is `ATTACHMENTS` and the bucket name is `geeksja-hub-attachments`. `BETTER_AUTH_SECRET` stays a Wrangler secret. The three `VAPID_*` values are secrets too. Leave them unset and push stays off.
 
 ## Migrations
 
@@ -105,13 +109,15 @@ export DATABASE_URL_UNPOOLED='postgres://USER:PASSWORD@ep-example.region.aws.neo
 pnpm db:migrate
 ```
 
-`0000_orange_silvermane` is already applied in production. Do not edit it.
+`0000_orange_silvermane` through `0003_ticket_workflow` are already applied in production. Do not edit them.
 
 `0001_dazzling_night_nurse` is the Phase 2 migration. It is already applied in production. Do not edit it. It adds feature priority, target date, and assignee; `updated_at` on updates and comments; a `feature_update_id` on comments; and a check that each comment points at exactly one target (project, feature, update, or ticket).
 
-`0002_feature_board_position` is the Phase 3 migration. Apply it with this branch if it is not already on Neon. It adds `features.position` (integer, not null, default 0) and an index on project, status, and position.
+`0002_feature_board_position` is the Phase 3 migration. It is already applied in production. Do not edit it. It adds `features.position` (integer, not null, default 0) and an index on project, status, and position.
 
-`0003_ticket_workflow` is the Phase 4 migration. Apply it to Neon **before** deploying this API. It adds ticket type (`bug`, `feature_request`, `question`), ticket priority, a link from a ticket to a feature, an `internal` flag on ticket messages, and an optional ticket on an attachment. Existing tickets, if any, become questions of medium priority. Existing messages stay visible to clients (`internal` defaults to false).
+`0003_ticket_workflow` is the Phase 4 migration. It is already applied in production. Do not edit it. It adds ticket type (`bug`, `feature_request`, `question`), ticket priority, a link from a ticket to a feature, an `internal` flag on ticket messages, and an optional ticket on an attachment. Existing tickets, if any, become questions of medium priority. Existing messages stay visible to clients (`internal` defaults to false).
+
+`0004_notifications_push` is the Phase 5 migration. Apply it to Neon **before** deploying this API. It adds `notification_preferences`, `push_subscriptions`, and two indexes on `notifications` (by user and created time, and a partial index for unread rows). The `notifications` table itself already existed. Existing rows, if any, stay. Preferences default to on for every category when a person has no row yet.
 
 Tables:
 
@@ -119,13 +125,13 @@ Tables:
 - Projects and files: `projects`, `attachments`
 - Phase 2: `features`, `feature_updates`, `comments`
 - Phase 4: `tickets`, `ticket_messages` (attachments can point at a ticket)
-- Later phases, schema only: `notifications`
+- Phase 5: `notifications`, `notification_preferences`, `push_subscriptions`
 
 Feature status follows the plan's roadmap (backlog, planned, development, testing, ready, released). Priority is low, medium, high, or urgent. Ticket status follows the plan's workflow: open, assigned, investigating, in progress, waiting on user, resolved, closed.
 
 ## PWA
 
-`apps/web/public/manifest.webmanifest`, icons under `apps/web/public/icons`, and `apps/web/public/sw.js`. The service worker precaches the offline page, manifest, and icons, then uses a network-first cache for same-origin page loads. API calls are not cached. `/offline.html` is the offline shell. Push notifications are a later phase.
+`apps/web/public/manifest.webmanifest`, icons under `apps/web/public/icons`, and `apps/web/public/sw.js`. The service worker precaches the offline page, manifest, and icons, then uses a network-first cache for same-origin page loads. API calls are not cached. `/offline.html` is the offline shell. The same worker shows a Web Push message and opens its link when the notification is clicked. Push is off until the VAPID secrets below are set.
 
 Regenerate the placeholder icons with `node scripts/generate-icons.mjs`.
 
@@ -198,7 +204,7 @@ The steps below are how this deployment was created. Connection strings and `BET
 
 ## Tests
 
-`pnpm test` signs up members, clients, and an admin email against PGlite, then checks projects, the tracker, the board, and tickets:
+`pnpm test` signs up members, clients, and an admin email against PGlite, then checks projects, the tracker, the board, tickets, and notifications:
 
 - anonymous project, feature, comment, and roadmap calls return 401
 - a member can create, update, delete, upload, and download
@@ -213,6 +219,15 @@ The steps below are how this deployment was created. Connection strings and `BET
 - a feature request can be turned into a feature, and a second conversion is 409
 - a ticket file is hidden from the project file list and from other clients
 - a client can comment on a shared feature or update, edit and delete their own comment, and cannot edit someone else's
+- a feature status change notifies members, admins, and, on a shared project, clients, and never the person who made the change
+- an internal feature status change does not notify clients; a board move notifies only when the column changes
+- a new update notifies the assignee, earlier update authors, and people who commented on that feature, not an uninvolved member, and not a client on an internal project
+- a comment notifies the assignee, the update author when the comment is on that update, and people who already commented on that same feature or update
+- a new ticket notifies members and admins, not the author and not other clients
+- assigning a ticket notifies that person; a status change or public message notifies the creator and the assignee; an internal note never notifies a client
+- turning a category off for in-app skips the row, and turning it off for push skips the push, independently
+- with no VAPID keys, `GET /api/push` is `{ enabled: false }`; a 404 or 410 from the push service deletes that subscription
+- a thrown push delivery still returns the original ticket response
 - another member cannot delete that comment or update; an admin can delete either
 - the cross-project roadmap is 403 for a client and includes internal projects for a member
 - `ADMIN_EMAILS` wins over the requested role, and a later profile update cannot change it
@@ -255,8 +270,37 @@ A member or admin can turn a feature request into a feature. The new feature lan
 
 Files use the same R2 attachments as project files, with the ticket id stored on the row. They do not show up in the project's file list. Another client on the same shared project gets 404 if they request the file. The author and the staff can download it.
 
-Notifications are still not built.
+## Phase 5
+
+There is no per-project membership table. Members and admins can see every project, so a feature status change notifies every member and admin except the person who changed it. On a shared project it also notifies every client. An internal project never notifies a client. That same rule covers updates, comments, and tickets: a client is left out when the project is internal, and a client is left out of an internal ticket note even on a shared project.
+
+A new progress update goes to people involved in that feature: the assignee, anyone who posted an earlier update, and anyone who commented on the feature or one of its updates. A comment goes to the assignee, to the author of the update when the comment is on that update, and to people who already commented on that same feature or that same update. The person who just wrote the update or comment is not notified.
+
+A new ticket notifies members and admins. Other clients are not told, because they can only see their own tickets. Assigning a ticket notifies the new assignee. A status change, and a public message, notify the ticket's creator and the assignee. An internal note notifies those same people only when they are members or admins.
+
+Each person can turn features, updates, comments, and tickets off separately for the in-app list and for browser push. Missing preferences mean both are on. The bell in the header shows the unread count, refreshes on focus and about every 30 seconds, and opens the latest few. `/notifications` lists them, filters to unread, marks one or all as read, and holds the preference switches. Opening a notification marks it read and follows its link.
+
+Web Push uses VAPID and the `aes128gcm` content encoding from RFC 8291, implemented with Web Crypto so it runs in a Worker. No Node-only push library is involved. The browser opts in from the preferences section. Subscriptions are stored on `push_subscriptions`. A 404 or 410 from the push service deletes that row. If `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, or `VAPID_SUBJECT` is missing or invalid, push is disabled, the opt-in stays hidden, and `pnpm dev` still runs.
+
+Generate a key pair (this prints to the terminal and does not write a file):
+
+```sh
+pnpm vapid:generate
+```
+
+Set the three values as Worker secrets before expecting push in production. Replace the subject with a real `mailto:` or `https:` contact.
+
+```sh
+cd apps/api
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
+npx wrangler secret put VAPID_SUBJECT
+```
+
+For `wrangler dev`, put the same names in `apps/api/.dev.vars`. For `pnpm dev`, put them in `.env`. Both files are gitignored. Do not commit the keys.
+
+Email notifications are not part of this phase.
 
 ## Phase 1 limits
 
-No email verification, password reset mail, push notifications, or invite flow. Sign-up is open and the person chooses member or client. File uploads accept PNG, JPEG, WebP, GIF, PDF, and plain text, up to 5 MB. The offline shell does not include project data.
+No email verification, password reset mail, or invite flow. Sign-up is open and the person chooses member or client. File uploads accept PNG, JPEG, WebP, GIF, PDF, and plain text, up to 5 MB. The offline shell does not include project data. Browser push works only after the VAPID secrets are set.

@@ -5,6 +5,7 @@ import type { Context, Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
 import type { Database } from "./db";
+import type { Notifier } from "./notify";
 import { canWriteProjects } from "./roles";
 import type { ObjectStore } from "./storage";
 
@@ -56,6 +57,7 @@ export function registerTickets(
   db: Database,
   store: ObjectStore,
   guard: MiddlewareHandler<Authed>,
+  notifier: Notifier,
 ) {
   app.use("/api/tickets", guard);
   app.use("/api/tickets/*", guard);
@@ -114,6 +116,12 @@ export function registerTickets(
       })
       .returning();
     await touchProject(db, visible.project.id);
+    await notifier.ticketCreated({
+      actorId: c.get("userId"),
+      projectId: visible.project.id,
+      ticketId: created.id,
+      title: created.title,
+    });
     const ticket = await loadTicket(db, visible.project.id, created.id, c.get("role"), c.get("userId"));
     return c.json({ ticket: ticket?.summary }, 201);
   });
@@ -154,6 +162,8 @@ export function registerTickets(
       return c.json({ error: "You can close your ticket or reopen it once it is resolved." }, 403);
     }
 
+    const previousStatus = loaded.ticket.status;
+    const previousAssignee = loaded.ticket.assigneeId;
     let status = parsed.data.status as TicketStatus | undefined;
     if (status === undefined && assignee.touched && assignee.id && loaded.ticket.status === "open") status = "assigned";
     if (status === undefined && assignee.touched && assignee.id === null && loaded.ticket.status === "assigned") status = "open";
@@ -178,6 +188,28 @@ export function registerTickets(
       .where(eq(tickets.id, loaded.ticket.id));
     await touchProject(db, loaded.ticket.projectId);
     const fresh = await loadTicket(db, loaded.ticket.projectId, loaded.ticket.id, c.get("role"), c.get("userId"));
+    if (fresh) {
+      if (staff && assignee.touched && assignee.id && assignee.id !== previousAssignee) {
+        await notifier.ticketAssigned({
+          actorId: c.get("userId"),
+          assigneeId: assignee.id,
+          projectId: fresh.ticket.projectId,
+          ticketId: fresh.ticket.id,
+          title: fresh.summary.title,
+        });
+      }
+      if (fresh.ticket.status !== previousStatus) {
+        await notifier.ticketStatus({
+          actorId: c.get("userId"),
+          projectId: fresh.ticket.projectId,
+          ticketId: fresh.ticket.id,
+          title: fresh.summary.title,
+          status: fresh.ticket.status,
+          authorId: fresh.ticket.authorId,
+          assigneeId: fresh.ticket.assigneeId,
+        });
+      }
+    }
     return c.json({ ticket: fresh?.summary });
   });
 
@@ -205,6 +237,16 @@ export function registerTickets(
       })
       .returning();
     await db.update(tickets).set({ updatedAt: new Date() }).where(eq(tickets.id, loaded.ticket.id));
+    await notifier.ticketMessage({
+      actorId: c.get("userId"),
+      projectId: loaded.ticket.projectId,
+      ticketId: loaded.ticket.id,
+      title: loaded.summary.title,
+      authorId: loaded.ticket.authorId,
+      assigneeId: loaded.ticket.assigneeId,
+      internal,
+      excerpt: parsed.data.body,
+    });
     const name = await personName(db, created.authorId);
     return c.json({ message: serializeMessage(created, name, canWriteProjects(c.get("role"))) }, 201);
   });

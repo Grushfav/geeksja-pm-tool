@@ -4,3 +4,8 @@
 BETTER_AUTH_SECRET=replace-with-32-or-more-random-characters
 APP_URL=http://localhost:3000
 ADMIN_EMAILS=
+
+# Optional. Leave unset to disable push. Generate with `pnpm vapid:generate`.
+# VAPID_PUBLIC_KEY=
+# VAPID_PRIVATE_KEY=
+# VAPID_SUBJECT=mailto:you@example.com

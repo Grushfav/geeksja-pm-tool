@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient, canWrite, roleLabel, roleOf } from "@/lib/auth-client";
+import { NotificationBell } from "@/components/notification-bell";
 import { Button } from "@/components/ui/button";
 
 export function SiteHeader() {
@@ -37,6 +38,7 @@ export function SiteHeader() {
                   <Link href="/roadmap">Roadmap</Link>
                 </Button>
               ) : null}
+              <NotificationBell />
               <span className="hidden text-muted-foreground sm:inline">
                 {data.user.name}
                 {role ? ` · ${roleLabel(role)}` : ""}

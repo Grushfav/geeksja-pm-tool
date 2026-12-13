@@ -13,6 +13,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { blankToNull, findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
 import type { Database } from "./db";
+import type { Notifier } from "./notify";
 import { canWriteProjects } from "./roles";
 
 type FeatureStatus = (typeof featureStatus.enumValues)[number];
@@ -61,6 +62,7 @@ export function registerTracker(
   app: Hono<Authed>,
   db: Database,
   guard: MiddlewareHandler<Authed>,
+  notifier: Notifier,
 ) {
   app.use("/api/members", guard);
   app.use("/api/roadmap", guard);
@@ -179,6 +181,13 @@ export function registerTracker(
       })
       .returning();
     await touchProject(db, visible.project.id);
+    if (assignee.id) {
+      await notifier.featureAssigned({
+        actorId: c.get("userId"),
+        featureId: created.id,
+        assigneeId: assignee.id,
+      });
+    }
     const name = await assigneeName(db, created.assigneeId);
     return c.json({ feature: serializeFeature(created, name) }, 201);
   });
@@ -227,6 +236,20 @@ export function registerTracker(
       .where(eq(features.id, loaded.feature.id))
       .returning();
     await touchProject(db, loaded.feature.projectId);
+    if (typeof assignee.id === "string" && assignee.id !== loaded.feature.assigneeId) {
+      await notifier.featureAssigned({
+        actorId: c.get("userId"),
+        featureId: updated.id,
+        assigneeId: assignee.id,
+      });
+    }
+    if (statusChanged && parsed.data.status) {
+      await notifier.featureStatus({
+        actorId: c.get("userId"),
+        featureId: updated.id,
+        status: parsed.data.status,
+      });
+    }
     const name = await assigneeName(db, updated.assigneeId);
     return c.json({ feature: serializeFeature(updated, name) });
   });
@@ -266,6 +289,11 @@ export function registerTracker(
       .returning();
     await db.update(features).set({ updatedAt: now }).where(eq(features.id, loaded.feature.id));
     await touchProject(db, loaded.feature.projectId);
+    await notifier.featureUpdate({
+      actorId: c.get("userId"),
+      featureId: loaded.feature.id,
+      excerpt: parsed.data.body,
+    });
     const author = await authorName(db, created.authorId);
     return c.json({ update: serializeUpdate(created, author, loaded.feature.title) }, 201);
   });
@@ -311,6 +339,11 @@ export function registerTracker(
       body: parsed.data.body,
       featureId: loaded.feature.id,
     });
+    await notifier.comment({
+      actorId: c.get("userId"),
+      featureId: loaded.feature.id,
+      excerpt: parsed.data.body,
+    });
     return c.json({ comment }, 201);
   });
 
@@ -325,6 +358,12 @@ export function registerTracker(
       authorId: c.get("userId"),
       body: parsed.data.body,
       featureUpdateId: found.update.id,
+    });
+    await notifier.comment({
+      actorId: c.get("userId"),
+      featureId: found.update.featureId,
+      updateId: found.update.id,
+      excerpt: parsed.data.body,
     });
     return c.json({ comment }, 201);
   });

@@ -1,6 +1,6 @@
 # GeeksJA Project Hub
 
-Phase 6 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. The Kanban board comes from Phase 3. Tickets and their conversations come from Phase 4. In-app notifications and optional Web Push come from Phase 5. This phase adds releases and release notes.
+The hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. The Kanban board comes from Phase 3. Tickets and their conversations come from Phase 4. In-app notifications and optional Web Push come from Phase 5. Releases and release notes come from Phase 6. The command menu, keyboard shortcuts, and dark-mode checks come from Phase 7. The signed-out homepage and the apex redirect come from Phase 8.
 
 The product plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -150,6 +150,8 @@ Phase 1 is live:
 
 - Web: https://www.geeksja.com
 - API: https://geeksja-hub-api.grushfav.workers.dev
+
+Attach both `www.geeksja.com` and the apex `geeksja.com` to the web Worker. A request whose host is `geeksja.com` answers `301` to the same path on `https://www.geeksja.com`. `/releases` redirects to sign-in before the page renders, the same way projects and tickets do.
 
 `apps/web/cloudflare.config.ts` sets the production `API_URL` to that API origin. The web Worker still prefers the `API` service binding when it is present.
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NotificationBell } from "@/components/notification-bell";
+import { ShortcutSetting } from "@/components/power-keys";
 import { Avatar, initials } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
@@ -199,9 +200,10 @@ function SearchTrigger() {
     <>
       <button
         type="button"
-        disabled
-        aria-disabled="true"
-        className="hidden h-10 w-56 items-center gap-2 rounded-full bg-white/10 pr-1.5 pl-3 text-[14px] text-white/80 disabled:opacity-100 xl:flex"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+K Control+K"
+        className="hidden h-10 w-56 items-center gap-2 rounded-full bg-white/10 pr-1.5 pl-3 text-[14px] text-white/80 xl:flex"
+        onClick={() => window.dispatchEvent(new Event("geeksja-command"))}
       >
         <SearchIcon />
         <span className="truncate">Search or jump to</span>
@@ -212,10 +214,11 @@ function SearchTrigger() {
       </button>
       <button
         type="button"
-        disabled
-        aria-disabled="true"
         aria-label="Search and commands"
-        className="grid size-11 place-items-center rounded-full text-white disabled:opacity-100 xl:hidden"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+K Control+K"
+        className="grid size-11 place-items-center rounded-full text-white xl:hidden"
+        onClick={() => window.dispatchEvent(new Event("geeksja-command"))}
       >
         <SearchIcon className="size-5" />
       </button>
@@ -303,6 +306,7 @@ function AccountMenu({
           <p className="text-[15px] font-semibold text-foreground">{name}</p>
           {role ? <p className="text-[13px] text-ink-3">{role}</p> : null}
         </div>
+        <ShortcutSetting />
         <DropdownMenuItem
           onSelect={() => {
             onSignOut();

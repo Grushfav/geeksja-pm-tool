@@ -236,6 +236,7 @@ function SortableCard({
   return (
     <article
       ref={setNodeRef}
+      data-feature={feature.id}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "rounded-[20px] bg-card p-4 transition-shadow hover:shadow-lift",

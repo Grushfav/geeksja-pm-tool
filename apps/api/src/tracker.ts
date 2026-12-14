@@ -8,7 +8,7 @@ import {
   type featureStatus,
   type UserRole,
 } from "@geeksja/db";
-import { and, asc, desc, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, max, or, type SQL } from "drizzle-orm";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -178,6 +178,7 @@ export function registerTracker(
         targetDate: normalizeDate(parsed.data.targetDate),
         assigneeId: assignee.id,
         position: await nextPosition(db, visible.project.id, status),
+        number: await nextFeatureNumber(db, visible.project.id),
         createdAt: now,
         updatedAt: now,
       })
@@ -269,6 +270,15 @@ export function registerTracker(
     return c.body(null, 204);
   });
 
+  app.post("/api/projects/:projectId/features/:featureId/archive", async (c) => {
+    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"), c.get("userId"));
+    if (!loaded) return c.json({ error: "Feature not found." }, 404);
+    if (!canWriteProjects(c.get("role"))) return c.json({ error: "You don't have permission to archive features." }, 403);
+    const now = new Date();
+    await db.update(features).set({ archivedAt: now, updatedAt: now }).where(eq(features.id, loaded.feature.id));
+    return c.json({ ok: true });
+  });
+
   app.post("/api/projects/:projectId/features/:featureId/updates", async (c) => {
     const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"), c.get("userId"));
     if (!loaded) return c.json({ error: "Feature not found." }, 404);
@@ -329,6 +339,16 @@ export function registerTracker(
     }
     await db.delete(featureUpdates).where(eq(featureUpdates.id, found.update.id));
     return c.body(null, 204);
+  });
+
+  app.post("/api/projects/:projectId/features/:featureId/updates/:updateId/archive", async (c) => {
+    const found = await findUpdate(db, c);
+    if (found instanceof Response) return found;
+    if (found.update.authorId !== c.get("userId") && c.get("role") !== "admin") {
+      return c.json({ error: "You don't have permission to archive this update." }, 403);
+    }
+    await db.update(featureUpdates).set({ archivedAt: new Date(), updatedAt: new Date() }).where(eq(featureUpdates.id, found.update.id));
+    return c.json({ ok: true });
   });
 
   app.post("/api/projects/:projectId/features/:featureId/comments", async (c) => {
@@ -399,6 +419,16 @@ export function registerTracker(
     await db.delete(comments).where(eq(comments.id, found.comment.id));
     return c.body(null, 204);
   });
+
+  app.post("/api/comments/:commentId/archive", async (c) => {
+    const found = await findComment(db, c.req.param("commentId"), c.get("role"), c.get("userId"));
+    if (!found) return c.json({ error: "Comment not found." }, 404);
+    if (found.comment.authorId !== c.get("userId") && c.get("role") !== "admin") {
+      return c.json({ error: "You don't have permission to archive this comment." }, 403);
+    }
+    await db.update(comments).set({ archivedAt: new Date(), updatedAt: new Date() }).where(eq(comments.id, found.comment.id));
+    return c.json({ ok: true });
+  });
 }
 
 type FeatureDto = ReturnType<typeof serializeFeature>;
@@ -419,6 +449,7 @@ function serializeFeature(
     assigneeId: feature.assigneeId,
     assigneeName,
     position: feature.position,
+    number: feature.number,
     release,
     createdAt: feature.createdAt.toISOString(),
     updatedAt: feature.updatedAt.toISOString(),
@@ -486,6 +517,11 @@ function feedLimit(c: Context) {
   return Math.min(Math.max(Math.trunc(raw), 1), 50);
 }
 
+async function nextFeatureNumber(db: Database, projectId: string) {
+  const rows = await db.select({ value: max(features.number) }).from(features).where(eq(features.projectId, projectId));
+  return (rows[0]?.value ?? 0) + 1;
+}
+
 async function nextPosition(db: Database, projectId: string, status: FeatureStatus) {
   const rows = await db
     .select({ position: features.position })
@@ -547,7 +583,7 @@ async function loadFeatures(db: Database, where: SQL | undefined, role: UserRole
     .select({ feature: features, assigneeName: assigneeUser.name })
     .from(features)
     .leftJoin(assigneeUser, eq(features.assigneeId, assigneeUser.id))
-    .where(where)
+    .where(where ? and(where, isNull(features.archivedAt)) : isNull(features.archivedAt))
     .orderBy(desc(features.updatedAt))
     .limit(500);
   const refs = await releasesForFeatures(
@@ -589,7 +625,7 @@ async function loadFeatureUpdates(db: Database, featureId: string) {
     .from(featureUpdates)
     .innerJoin(users, eq(featureUpdates.authorId, users.id))
     .innerJoin(features, eq(featureUpdates.featureId, features.id))
-    .where(eq(featureUpdates.featureId, featureId))
+    .where(and(eq(featureUpdates.featureId, featureId), isNull(featureUpdates.archivedAt)))
     .orderBy(desc(featureUpdates.createdAt))
     .limit(100);
   return rows.map((row) => serializeUpdate(row.update, row.authorName, row.featureTitle));
@@ -601,7 +637,7 @@ async function loadProjectUpdates(db: Database, projectId: string, limit: number
     .from(featureUpdates)
     .innerJoin(features, eq(featureUpdates.featureId, features.id))
     .innerJoin(users, eq(featureUpdates.authorId, users.id))
-    .where(eq(features.projectId, projectId))
+    .where(and(eq(features.projectId, projectId), isNull(features.archivedAt), isNull(featureUpdates.archivedAt)))
     .orderBy(desc(featureUpdates.createdAt))
     .limit(limit);
   return rows.map((row) => serializeUpdate(row.update, row.authorName, row.featureTitle));
@@ -616,7 +652,7 @@ async function loadComments(db: Database, featureId: string, updateIds: string[]
     .select({ comment: comments, authorName: users.name })
     .from(comments)
     .innerJoin(users, eq(comments.authorId, users.id))
-    .where(where)
+    .where(and(where, isNull(comments.archivedAt)))
     .orderBy(asc(comments.createdAt))
     .limit(300);
   const featureComments = [];

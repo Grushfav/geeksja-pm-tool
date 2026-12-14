@@ -27,12 +27,28 @@ const allOn: NotificationPreferences = {
   ticketsPush: true,
   releasesInApp: true,
   releasesPush: true,
+  featuresEmail: true,
+  updatesEmail: true,
+  commentsEmail: true,
+  ticketsEmail: true,
+  releasesEmail: true,
 };
+
+const kinds = [
+  ["", "Every type"],
+  ["features", "Features"],
+  ["updates", "Updates"],
+  ["comments", "Comments"],
+  ["tickets", "Tickets"],
+  ["releases", "Releases"],
+] as const;
 
 type PushConfig = { enabled: boolean; publicKey?: string };
 
 export function NotificationsScreen() {
-  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [filter, setFilter] = useState<"all" | "unread" | "mentions">("all");
+  const [projectId, setProjectId] = useState("");
+  const [kind, setKind] = useState("");
   const [items, setItems] = useState<HubNotification[] | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +61,7 @@ export function NotificationsScreen() {
   useEffect(() => {
     let stopped = false;
     api<{ notifications: HubNotification[]; unreadCount: number }>(
-      `/api/notifications?limit=100${filter === "unread" ? "&unread=1" : ""}`,
+      "/api/notifications?limit=100",
     )
       .then((body) => {
         if (stopped) return;
@@ -65,7 +81,7 @@ export function NotificationsScreen() {
     return () => {
       stopped = true;
     };
-  }, [filter]);
+  }, []);
 
   useEffect(() => {
     let stopped = false;
@@ -183,21 +199,49 @@ export function NotificationsScreen() {
           Mark all as read
         </Button>
       </div>
-      <div className="mt-6 flex gap-2">
-        <Button type="button" size="sm" variant={filter === "all" ? "default" : "outline"} onClick={() => setFilter("all")}>
-          All
-        </Button>
-        <Button type="button" size="sm" variant={filter === "unread" ? "default" : "outline"} onClick={() => setFilter("unread")}>
-          Unread
-        </Button>
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        {(
+          [
+            ["all", "All"],
+            ["unread", "Unread"],
+            ["mentions", "Mentions"],
+          ] as const
+        ).map(([value, label]) => (
+          <Button key={value} type="button" size="sm" variant={filter === value ? "default" : "outline"} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+            {label}
+          </Button>
+        ))}
+        <label className="grid gap-1 text-[13px] font-medium text-muted-foreground">
+          Project
+          <select className="h-11 rounded-2xl border border-input bg-card px-3 text-base text-foreground" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+            <option value="">Every project</option>
+            {projectOptions(items ?? []).map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-[13px] font-medium text-muted-foreground">
+          Type
+          <select className="h-11 rounded-2xl border border-input bg-card px-3 text-base text-foreground" value={kind} onChange={(event) => setKind(event.target.value)}>
+            {kinds.map(([value, label]) => (
+              <option key={value || "all"} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {error ? <p className="mt-6 text-sm text-destructive">{error}</p> : null}
       {items === null && !error ? <p className="mt-8 text-sm text-muted-foreground">Loading notifications…</p> : null}
-      {items && items.length === 0 && !error ? (
-        <p className="mt-10 text-muted-foreground">{filter === "unread" ? "You're caught up." : "Nothing here yet."}</p>
+      {items && items.filter((item) => matchesInbox(item, filter, projectId, kind)).length === 0 && !error ? (
+        <p className="mt-10 text-muted-foreground">
+          {filter === "unread" ? "You're caught up." : filter === "mentions" ? "No mentions." : "Nothing here yet."}
+        </p>
       ) : null}
       {(["Today", "Earlier"] as const).map((label) => {
-        const rows = items?.filter((item) => dayGroup(item.createdAt) === label) ?? [];
+        const rows = (items ?? []).filter((item) => dayGroup(item.createdAt) === label && matchesInbox(item, filter, projectId, kind));
         if (rows.length === 0) return null;
         return (
           <section key={label} className="mt-6" aria-labelledby={`inbox-${label}`}>
@@ -236,7 +280,7 @@ export function NotificationsScreen() {
       <section id="preferences" className="mt-14 border-t border-border pt-8">
         <h2 className="font-display text-[22px] font-bold leading-tight">Preferences</h2>
         <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-          Turn a category off and it stops arriving. In-app and browser alerts are separate.
+          Turn a category off and it stops arriving. In the app, email, and the browser are separate.
         </p>
         {push.enabled ? (
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -273,6 +317,16 @@ export function NotificationsScreen() {
                   />
                   In the app
                 </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={preferences[category.email]}
+                    disabled={busy === category.email}
+                    onChange={(event) => void toggle(category.email, event.target.checked)}
+                  />
+                  Email
+                </label>
                 {push.enabled ? (
                   <label className="flex items-center gap-2">
                     <input
@@ -292,6 +346,29 @@ export function NotificationsScreen() {
       </section>
     </div>
   );
+}
+
+function projectOptions(items: HubNotification[]) {
+  const map = new Map<string, string>();
+  for (const item of items) {
+    const id = item.link?.match(/^\/projects\/([0-9a-f-]{36})/i)?.[1];
+    if (!id || map.has(id)) continue;
+    const named = item.body?.match(/ on ([^.]+)\./);
+    map.set(id, named?.[1] ?? "Project");
+  }
+  return [...map.entries()].map(([id, label]) => ({ id, label }));
+}
+
+function matchesInbox(item: HubNotification, filter: "all" | "unread" | "mentions", projectId: string, kind: string) {
+  if (filter === "unread" && item.readAt) return false;
+  if (filter === "mentions" && item.type !== "comment.created" && item.type !== "ticket.message") return false;
+  if (projectId && !item.link?.includes(`/projects/${projectId}`)) return false;
+  if (kind === "features" && !item.type.startsWith("feature.")) return false;
+  if (kind === "updates" && item.type !== "feature.update") return false;
+  if (kind === "comments" && item.type !== "comment.created") return false;
+  if (kind === "tickets" && !item.type.startsWith("ticket.")) return false;
+  if (kind === "releases" && item.type !== "release.published") return false;
+  return true;
 }
 
 function dayGroup(value: string) {

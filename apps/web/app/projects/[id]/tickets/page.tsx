@@ -16,6 +16,7 @@ import {
   ticketPriorityLabel,
   ticketStatusLabel,
   ticketStatuses,
+  ticketCode,
   ticketTypeLabel,
   type Ticket,
   type TicketPriority,
@@ -126,7 +127,10 @@ export default function ProjectTicketsPage() {
               href={`/projects/${params.id}/tickets/${ticket.id}`}
               className="grid gap-2 py-4 hover:bg-card sm:px-2"
             >
-              <span className="font-medium">{ticket.title}</span>
+              <span className="font-medium">
+                <span className="mr-2 text-primary">{ticketCode(ticket.number)}</span>
+                {ticket.title}
+              </span>
               <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <Badge tone={ticket.status}>{ticketStatusLabel[ticket.status]}</Badge>
                 <Badge tone={ticket.priority}>{ticketPriorityLabel[ticket.priority as TicketPriority]}</Badge>

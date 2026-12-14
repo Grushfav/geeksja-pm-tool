@@ -12,7 +12,7 @@ import { grantAccess, openSession } from "./account";
 const appUrl = "http://localhost";
 const secret = "test-secret-test-secret-test-secret";
 
-type Card = { id: string; title: string; status: string; position: number };
+type Card = { id: string; title: string; status: string; position: number; release: { id: string } | null };
 type Column = { status: string; features: Card[] };
 
 let app: ReturnType<typeof createApp>;
@@ -145,6 +145,36 @@ describe("kanban board", () => {
     expect(titles(again.body.columns, "backlog")).toEqual(["Gamma"]);
     expect(titles(again.body.columns, "planned")).toEqual(["Alpha", "Already planned", "Beta"]);
     expect(planned.status).toBe("planned");
+  });
+
+  it("moves a card onto another release and can clear that release", async () => {
+    const projectId = await createProject(member.cookie, "Lane move", "internal");
+    const card = await addFeature(projectId, "Ship me");
+    const created = await app.request(`/api/projects/${projectId}/releases`, {
+      method: "POST",
+      headers: jsonHeaders(member.cookie),
+      body: JSON.stringify({ version: "2.0.0", status: "scheduled" }),
+    });
+    expect(created.status).toBe(201);
+    const releaseId = ((await created.json()) as { release: { id: string } }).release.id;
+    const moved = await app.request(`/api/projects/${projectId}/board/moves`, {
+      method: "POST",
+      headers: jsonHeaders(member.cookie),
+      body: JSON.stringify({ featureId: card.id, status: "planned", index: 0, releaseId }),
+    });
+    expect(moved.status).toBe(200);
+    const placed = (await moved.json()) as { columns: Column[] };
+    const onRelease = placed.columns.flatMap((column) => column.features).find((feature) => feature.id === card.id);
+    expect(onRelease?.release).toMatchObject({ id: releaseId });
+    const cleared = await app.request(`/api/projects/${projectId}/board/moves`, {
+      method: "POST",
+      headers: jsonHeaders(member.cookie),
+      body: JSON.stringify({ featureId: card.id, status: "planned", index: 0, releaseId: null }),
+    });
+    expect(cleared.status).toBe(200);
+    const loose = (await cleared.json()) as { columns: Column[] };
+    const offRelease = loose.columns.flatMap((column) => column.features).find((feature) => feature.id === card.id);
+    expect(offRelease?.release).toBeNull();
   });
 
   it("puts a feature at the end of a column when its status changes", async () => {

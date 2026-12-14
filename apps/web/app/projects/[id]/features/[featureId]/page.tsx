@@ -121,6 +121,22 @@ export default function FeaturePage() {
     await load();
   }
 
+  async function archiveComment(id: string) {
+    await api(`/api/comments/${id}/archive`, { method: "POST" });
+    await load();
+  }
+
+  async function archiveUpdate(id: string) {
+    await api(`/api/projects/${params.id}/features/${params.featureId}/updates/${id}/archive`, { method: "POST" });
+    await load();
+  }
+
+  async function archiveFeature() {
+    await api(`/api/projects/${params.id}/features/${params.featureId}/archive`, { method: "POST" });
+    router.push(`/projects/${params.id}/features`);
+    router.refresh();
+  }
+
   async function deleteFeature() {
     if (!detail) return;
     await api(`/api/projects/${params.id}/features/${params.featureId}`, { method: "DELETE" });
@@ -147,7 +163,14 @@ export default function FeaturePage() {
             <DangerMenu
               title={`Delete ${feature.title}?`}
               description={`This permanently deletes ${feature.title}. It cannot be undone.`}
+              phrase={feature.title}
+              consequences={[
+                `${detail.updates.length} ${detail.updates.length === 1 ? "update" : "updates"}`,
+                `${detail.comments.length + detail.updates.reduce((sum, update) => sum + update.comments.length, 0)} comments`,
+              ]}
               confirmLabel="Delete forever"
+              onArchive={() => void archiveFeature()}
+              archiveLabel="Archive feature"
               onConfirm={() => void deleteFeature()}
             />
           </div>
@@ -238,7 +261,11 @@ export default function FeaturePage() {
                       size="sm"
                       title={`Delete the update by ${update.authorName}?`}
                       description={`This permanently deletes the update by ${update.authorName}. It cannot be undone.`}
+                      phrase="delete"
+                      consequences={[`${update.comments.length} ${update.comments.length === 1 ? "comment" : "comments"}`]}
                       confirmLabel="Delete forever"
+                      onArchive={() => void archiveUpdate(update.id)}
+                      archiveLabel="Archive update"
                       onConfirm={() => void deleteUpdate(update.id)}
                     />
                   </div>
@@ -253,6 +280,7 @@ export default function FeaturePage() {
                     onCreate={(body) => commentOnUpdate(update.id, body)}
                     onEdit={editComment}
                     onDelete={deleteComment}
+                    onArchive={archiveComment}
                   />
                 </div>
               </li>
@@ -272,6 +300,7 @@ export default function FeaturePage() {
             onCreate={commentOnFeature}
             onEdit={editComment}
             onDelete={deleteComment}
+            onArchive={archiveComment}
           />
         </div>
       </section>

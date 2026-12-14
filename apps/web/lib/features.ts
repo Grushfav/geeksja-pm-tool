@@ -22,6 +22,7 @@ export type Feature = {
   assigneeId: string | null;
   assigneeName: string | null;
   position: number;
+  number: number;
   release: FeatureRelease | null;
   createdAt: string;
   updatedAt: string;
@@ -106,7 +107,13 @@ export function wasEdited(createdAt: string, updatedAt: string) {
 }
 
 /** Place a card at `index` in `status` after removing it from its current column. */
-export function applyBoardMove(columns: RoadmapColumn[], featureId: string, status: FeatureStatus, index: number) {
+export function applyBoardMove(
+  columns: RoadmapColumn[],
+  featureId: string,
+  status: FeatureStatus,
+  index: number,
+  release?: Feature["release"] | null,
+) {
   const source = columns.flatMap((column) => column.features).find((feature) => feature.id === featureId);
   if (!source) return columns;
   const next = columns.map((column) => ({
@@ -116,6 +123,6 @@ export function applyBoardMove(columns: RoadmapColumn[], featureId: string, stat
   const destination = next.find((column) => column.status === status);
   if (!destination) return columns;
   const at = Math.min(Math.max(index, 0), destination.features.length);
-  destination.features.splice(at, 0, { ...source, status });
+  destination.features.splice(at, 0, release === undefined ? { ...source, status } : { ...source, status, release });
   return next;
 }

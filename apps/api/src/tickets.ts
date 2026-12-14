@@ -1,6 +1,6 @@
-import { attachments, features, projectMembers, projects, ticketMessages, tickets, users } from "@geeksja/db";
+import { attachments, features, projectMembers, projects, ticketEvents, ticketMessages, tickets, users } from "@geeksja/db";
 import { alias } from "drizzle-orm/pg-core";
-import { and, asc, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, max, type SQL } from "drizzle-orm";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { clientIsMember, findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
@@ -20,6 +20,16 @@ export const ticketTypes = ["bug", "feature_request", "question"] as const;
 export const ticketPriorities = ["low", "medium", "high", "urgent"] as const;
 
 const statusOrder: TicketStatus[] = [...ticketStatuses];
+
+const ticketStatusLabel: Record<TicketStatus, string> = {
+  open: "Open",
+  assigned: "Assigned",
+  investigating: "Investigating",
+  in_progress: "In progress",
+  waiting_on_user: "Waiting on user",
+  resolved: "Resolved",
+  closed: "Closed",
+};
 
 const createTicketSchema = z.object({
   title: z.string().trim().min(2, "Title must be at least 2 characters.").max(160),
@@ -111,6 +121,7 @@ export function registerTickets(
         type: parsed.data.type,
         priority: parsed.data.priority ?? "medium",
         status: "open",
+        number: await nextTicketNumber(db, visible.project.id),
         createdAt: now,
         updatedAt: now,
       })
@@ -130,6 +141,7 @@ export function registerTickets(
     const loaded = await loadTicket(db, c.req.param("projectId"), c.req.param("ticketId"), c.get("role"), c.get("userId"));
     if (!loaded) return c.json({ error: "Ticket not found." }, 404);
     const messages = await loadMessages(db, loaded.ticket.id, c.get("role"));
+    const events = await loadEvents(db, loaded.ticket.id);
     const files = await db
       .select()
       .from(attachments)
@@ -138,6 +150,7 @@ export function registerTickets(
     return c.json({
       ticket: loaded.summary,
       messages,
+      events,
       attachments: files.map(serializeAttachment),
     });
   });
@@ -174,6 +187,7 @@ export function registerTickets(
       if (!allowed) return c.json({ error: "That status change is not allowed." }, 400);
     }
 
+    const now = new Date();
     await db
       .update(tickets)
       .set({
@@ -183,9 +197,19 @@ export function registerTickets(
         priority: staff ? parsed.data.priority : undefined,
         status,
         assigneeId: staff && assignee.touched ? assignee.id : undefined,
-        updatedAt: new Date(),
+        updatedAt: now,
       })
       .where(eq(tickets.id, loaded.ticket.id));
+    if (status && status !== previousStatus) {
+      const actor = await personName(db, c.get("userId"));
+      await db.insert(ticketEvents).values({
+        id: crypto.randomUUID(),
+        ticketId: loaded.ticket.id,
+        actorId: c.get("userId"),
+        body: `${actor} moved this from ${ticketStatusLabel[previousStatus]} to ${ticketStatusLabel[status]}.`,
+        createdAt: now,
+      });
+    }
     await touchProject(db, loaded.ticket.projectId);
     const fresh = await loadTicket(db, loaded.ticket.projectId, loaded.ticket.id, c.get("role"), c.get("userId"));
     if (fresh) {
@@ -315,6 +339,7 @@ export function registerTickets(
         status: "backlog",
         priority: loaded.ticket.priority,
         position,
+        number: await nextFeatureNumber(db, loaded.ticket.projectId),
         createdAt: now,
         updatedAt: now,
       })
@@ -413,6 +438,7 @@ async function listTickets(db: Database, role: Role, userId: string, filters: Fi
       authorName: authorUser.name,
       assigneeName: assigneeUser.name,
       featureTitle: features.title,
+      featureNumber: features.number,
     })
     .from(tickets)
     .innerJoin(projects, eq(tickets.projectId, projects.id))
@@ -439,6 +465,7 @@ async function loadTicket(db: Database, projectId: string, ticketId: string, rol
       authorName: authorUser.name,
       assigneeName: assigneeUser.name,
       featureTitle: features.title,
+      featureNumber: features.number,
     })
     .from(tickets)
     .innerJoin(projects, eq(tickets.projectId, projects.id))
@@ -476,6 +503,7 @@ function serializeTicket(
     authorName: string;
     assigneeName: string | null;
     featureTitle: string | null;
+    featureNumber: number | null;
   },
   withBody: boolean,
 ) {
@@ -488,12 +516,14 @@ function serializeTicket(
     type: row.ticket.type as TicketType,
     priority: row.ticket.priority as TicketPriority,
     status: row.ticket.status as TicketStatus,
+    number: row.ticket.number,
     authorId: row.ticket.authorId,
     authorName: row.authorName,
     assigneeId: row.ticket.assigneeId,
     assigneeName: row.assigneeName,
     featureId: row.ticket.featureId,
     featureTitle: row.featureTitle,
+    featureNumber: row.featureNumber,
     createdAt: row.ticket.createdAt.toISOString(),
     updatedAt: row.ticket.updatedAt.toISOString(),
   };
@@ -530,6 +560,32 @@ async function assigneeForWrite(db: Database, value: string | null | undefined) 
     return { ok: false as const, error: "Assign a member or an admin." };
   }
   return { ok: true as const, touched: true, id: person.id };
+}
+
+async function loadEvents(db: Database, ticketId: string) {
+  const rows = await db
+    .select({ event: ticketEvents, authorName: users.name })
+    .from(ticketEvents)
+    .innerJoin(users, eq(ticketEvents.actorId, users.id))
+    .where(eq(ticketEvents.ticketId, ticketId))
+    .orderBy(asc(ticketEvents.createdAt))
+    .limit(200);
+  return rows.map((row) => ({
+    id: row.event.id,
+    authorName: row.authorName,
+    body: row.event.body,
+    createdAt: row.event.createdAt.toISOString(),
+  }));
+}
+
+async function nextTicketNumber(db: Database, projectId: string) {
+  const rows = await db.select({ value: max(tickets.number) }).from(tickets).where(eq(tickets.projectId, projectId));
+  return (rows[0]?.value ?? 0) + 1;
+}
+
+async function nextFeatureNumber(db: Database, projectId: string) {
+  const rows = await db.select({ value: max(features.number) }).from(features).where(eq(features.projectId, projectId));
+  return (rows[0]?.value ?? 0) + 1;
 }
 
 async function personName(db: Database, userId: string) {

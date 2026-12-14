@@ -19,6 +19,11 @@ export type NotificationPreferences = {
   ticketsPush: boolean;
   releasesInApp: boolean;
   releasesPush: boolean;
+  featuresEmail: boolean;
+  updatesEmail: boolean;
+  commentsEmail: boolean;
+  ticketsEmail: boolean;
+  releasesEmail: boolean;
 };
 
 export const preferenceCategories = [
@@ -28,6 +33,7 @@ export const preferenceCategories = [
     hint: "Status changes and new assignments.",
     inApp: "featuresInApp",
     push: "featuresPush",
+    email: "featuresEmail",
   },
   {
     id: "updates",
@@ -35,6 +41,7 @@ export const preferenceCategories = [
     hint: "Progress notes on a feature you are part of.",
     inApp: "updatesInApp",
     push: "updatesPush",
+    email: "updatesEmail",
   },
   {
     id: "comments",
@@ -42,6 +49,7 @@ export const preferenceCategories = [
     hint: "Replies on a feature or update you wrote, joined, or are assigned to.",
     inApp: "commentsInApp",
     push: "commentsPush",
+    email: "commentsEmail",
   },
   {
     id: "tickets",
@@ -49,6 +57,7 @@ export const preferenceCategories = [
     hint: "New tickets, assignments, status changes, and messages.",
     inApp: "ticketsInApp",
     push: "ticketsPush",
+    email: "ticketsEmail",
   },
   {
     id: "releases",
@@ -56,10 +65,14 @@ export const preferenceCategories = [
     hint: "When a release is published on a project you can see.",
     inApp: "releasesInApp",
     push: "releasesPush",
+    email: "releasesEmail",
   },
 ] as const;
 
-export type PreferenceKey = (typeof preferenceCategories)[number]["inApp"] | (typeof preferenceCategories)[number]["push"];
+export type PreferenceKey =
+  | (typeof preferenceCategories)[number]["inApp"]
+  | (typeof preferenceCategories)[number]["push"]
+  | (typeof preferenceCategories)[number]["email"];
 
 export function notificationHref(link: string | null) {
   if (!link || !link.startsWith("/") || link.startsWith("//") || link.includes("\\")) return "/notifications";

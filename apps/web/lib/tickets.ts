@@ -21,6 +21,8 @@ export type Ticket = {
   assigneeName: string | null;
   featureId: string | null;
   featureTitle: string | null;
+  featureNumber: number | null;
+  number: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -33,6 +35,21 @@ export type TicketMessage = {
   internal?: boolean;
   createdAt: string;
 };
+
+export type TicketEvent = {
+  id: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+};
+
+export function ticketCode(number: number) {
+  return `#${number}`;
+}
+
+export function featureCode(number: number) {
+  return `F-${number}`;
+}
 
 export type TicketFile = {
   id: string;

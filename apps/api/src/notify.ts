@@ -14,6 +14,7 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db";
 import { normalizeRole } from "./roles";
+import { activityEmail, type EmailMessage } from "./email";
 import { sendWebPush, type PushRequest, type VapidKeys } from "./web-push";
 
 export const notificationTypes = [
@@ -63,7 +64,9 @@ type Draft = {
 type NotifyContext = {
   db: Database;
   vapid: VapidKeys | null;
+  appUrl: string;
   sendPush: (request: PushRequest) => Promise<number>;
+  sendEmail?: (message: EmailMessage) => Promise<void>;
 };
 
 export type FeatureEvent = { actorId: string; featureId: string; status: string };
@@ -125,12 +128,16 @@ export async function guardNotify(task: () => Promise<void>) {
 export function createNotifier(input: {
   db: Database;
   vapid: VapidKeys | null;
+  appUrl?: string;
   sendPush?: (request: PushRequest) => Promise<number>;
+  sendEmail?: (message: EmailMessage) => Promise<void>;
 }): Notifier {
   const ctx: NotifyContext = {
     db: input.db,
     vapid: input.vapid,
+    appUrl: input.appUrl ?? "",
     sendPush: input.sendPush ?? sendWebPush,
+    sendEmail: input.sendEmail,
   };
   return {
     featureStatus: (event) => guardNotify(() => notifyFeatureStatus(ctx, event)),
@@ -148,8 +155,7 @@ export function createNotifier(input: {
 async function notifyFeatureStatus(ctx: NotifyContext, event: FeatureEvent) {
   const loaded = await loadFeature(ctx.db, event.featureId);
   if (!loaded) return;
-  const recipients = await staffIds(ctx.db);
-  if (loaded.project.visibility === "shared") recipients.push(...(await clientIds(ctx.db, loaded.project.id)));
+  const recipients = await projectAudience(ctx.db, loaded.project.id, loaded.project.visibility, false);
   const actor = await personName(ctx.db, event.actorId);
   const label = featureStatusLabel[event.status] ?? event.status;
   await deliver(
@@ -268,23 +274,18 @@ async function notifyTicketCreated(ctx: NotifyContext, event: TicketEvent) {
   const project = await loadProject(ctx.db, event.projectId);
   if (!project) return;
   const actor = await personName(ctx.db, event.actorId);
-  const staff = await ctx.db
-    .select({ id: users.id, role: users.role })
-    .from(users)
-    .where(inArray(users.role, ["admin", "member"]));
+  const recipients = await projectAudience(ctx.db, project.id, project.visibility, false);
   await deliver(
     ctx,
     event.actorId,
-    staff
-      .filter((member) => clientMayReceive(normalizeRole(member.role), project.visibility, false))
-      .map((member) => ({
-        userId: member.id,
-        type: "ticket.created" as const,
-        category: "tickets" as const,
-        title: `New ticket: ${event.title}`,
-        body: `${actor} opened it on ${project.name}.`,
-        link: ticketLink(project.id, event.ticketId),
-      })),
+    recipients.map((userId) => ({
+      userId,
+      type: "ticket.created" as const,
+      category: "tickets" as const,
+      title: `New ticket: ${event.title}`,
+      body: `${actor} opened it on ${project.name}.`,
+      link: ticketLink(project.id, event.ticketId),
+    })),
   );
 }
 
@@ -360,8 +361,7 @@ async function notifyTicketMessage(ctx: NotifyContext, event: TicketMessageEvent
 async function notifyReleasePublished(ctx: NotifyContext, event: ReleaseEvent) {
   const project = await loadProject(ctx.db, event.projectId);
   if (!project) return;
-  const recipients = await staffIds(ctx.db);
-  if (project.visibility === "shared") recipients.push(...(await clientIds(ctx.db, project.id)));
+  const recipients = await projectAudience(ctx.db, project.id, project.visibility, false);
   const actor = await personName(ctx.db, event.actorId);
   const label = event.name ? `${event.version} ${event.name}` : event.version;
   await deliver(
@@ -410,6 +410,23 @@ async function deliver(ctx: NotifyContext, actorId: string, drafts: Draft[]) {
       })),
     );
   }
+  const emailDrafts = list.filter((draft) => channelOn(prefs.get(draft.userId), draft.category, "email"));
+  if (ctx.sendEmail && emailDrafts.length > 0) {
+    const addresses = await loadEmails(
+      ctx.db,
+      emailDrafts.map((draft) => draft.userId),
+    );
+    for (const draft of emailDrafts) {
+      const to = addresses.get(draft.userId);
+      if (!to) continue;
+      const link = draft.link.startsWith("http") ? draft.link : `${ctx.appUrl.replace(/\/$/, "")}${draft.link}`;
+      try {
+        await ctx.sendEmail(activityEmail({ to, title: draft.title, body: draft.body, link }));
+      } catch (error) {
+        console.error(JSON.stringify({ event: "email_failed", message: safeMessage(error) }));
+      }
+    }
+  }
   if (!ctx.vapid) return;
   const pushDrafts = list.filter((draft) => channelOn(prefs.get(draft.userId), draft.category, "push"));
   if (pushDrafts.length === 0) return;
@@ -449,31 +466,38 @@ async function deliver(ctx: NotifyContext, actorId: string, drafts: Draft[]) {
 function channelOn(
   row: typeof notificationPreferences.$inferSelect | undefined,
   category: NotificationCategory,
-  channel: "inApp" | "push",
+  channel: "inApp" | "push" | "email",
 ) {
   if (!row) return true;
-  if (category === "features") return channel === "inApp" ? row.featuresInApp : row.featuresPush;
-  if (category === "updates") return channel === "inApp" ? row.updatesInApp : row.updatesPush;
-  if (category === "comments") return channel === "inApp" ? row.commentsInApp : row.commentsPush;
-  if (category === "tickets") return channel === "inApp" ? row.ticketsInApp : row.ticketsPush;
-  return channel === "inApp" ? row.releasesInApp : row.releasesPush;
+  const pick = {
+    features: { inApp: row.featuresInApp, push: row.featuresPush, email: row.featuresEmail },
+    updates: { inApp: row.updatesInApp, push: row.updatesPush, email: row.updatesEmail },
+    comments: { inApp: row.commentsInApp, push: row.commentsPush, email: row.commentsEmail },
+    tickets: { inApp: row.ticketsInApp, push: row.ticketsPush, email: row.ticketsEmail },
+    releases: { inApp: row.releasesInApp, push: row.releasesPush, email: row.releasesEmail },
+  }[category];
+  return pick[channel];
 }
 
-async function staffIds(db: Database) {
+/** Staff and clients recorded on the project. Clients are included only when the project is shared. */
+export async function projectAudience(db: Database, projectId: string, visibility: Visibility, internalNote = false) {
   const rows = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(inArray(users.role, ["admin", "member"]));
-  return rows.map((row) => row.id);
+    .select({ id: users.id, role: users.role })
+    .from(projectMembers)
+    .innerJoin(users, eq(projectMembers.userId, users.id))
+    .where(eq(projectMembers.projectId, projectId));
+  return rows
+    .filter((row) => clientMayReceive(normalizeRole(row.role), visibility, internalNote))
+    .map((row) => row.id);
 }
 
-async function clientIds(db: Database, projectId: string) {
-  const rows = await db
-    .select({ id: users.id })
-    .from(users)
-    .innerJoin(projectMembers, and(eq(projectMembers.userId, users.id), eq(projectMembers.projectId, projectId)))
-    .where(eq(users.role, "client"));
-  return rows.map((row) => row.id);
+async function loadEmails(db: Database, ids: string[]) {
+  const unique = [...new Set(ids)];
+  const map = new Map<string, string>();
+  if (unique.length === 0) return map;
+  const rows = await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, unique));
+  for (const row of rows) map.set(row.id, row.email);
+  return map;
 }
 
 async function allowedIds(

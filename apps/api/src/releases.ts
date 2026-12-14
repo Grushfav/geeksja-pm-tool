@@ -9,7 +9,7 @@ import {
   type releaseStatus,
   type UserRole,
 } from "@geeksja/db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { blankToNull, findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
@@ -95,6 +95,7 @@ export function registerReleases(
       .from(releases)
       .innerJoin(projects, eq(releases.projectId, projects.id))
       .innerJoin(users, eq(releases.authorId, users.id))
+      .where(isNull(releases.archivedAt))
       .orderBy(desc(releases.createdAt))
       .limit(200);
     const list = rows
@@ -132,7 +133,7 @@ export function registerReleases(
       .select({ release: releases, authorName: users.name })
       .from(releases)
       .innerJoin(users, eq(releases.authorId, users.id))
-      .where(eq(releases.projectId, visible.project.id))
+      .where(and(eq(releases.projectId, visible.project.id), isNull(releases.archivedAt)))
       .orderBy(desc(releases.createdAt));
     const list = rows
       .map((row) => serializeRelease(row.release, row.authorName))
@@ -294,6 +295,17 @@ export function registerReleases(
     await touchProject(db, visible.project.id);
     return c.body(null, 204);
   });
+
+  app.post("/api/projects/:projectId/releases/:releaseId/archive", async (c) => {
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
+    if (!visible) return c.json({ error: "Project not found." }, 404);
+    if (!canWriteProjects(c.get("role"))) return c.json({ error: "You don't have permission to archive releases." }, 403);
+    const existing = await findRelease(db, visible.project.id, c.req.param("releaseId"));
+    if (!existing) return c.json({ error: "Release not found." }, 404);
+    await db.update(releases).set({ archivedAt: new Date(), updatedAt: new Date() }).where(eq(releases.id, existing.id));
+    await touchProject(db, visible.project.id);
+    return c.json({ ok: true });
+  });
 }
 
 export async function releasesForFeatures(db: Database, featureIds: string[], role: UserRole) {
@@ -313,7 +325,7 @@ export async function releasesForFeatures(db: Database, featureIds: string[], ro
     })
     .from(releaseFeatures)
     .innerJoin(releases, eq(releaseFeatures.releaseId, releases.id))
-    .where(inArray(releaseFeatures.featureId, ids));
+    .where(and(inArray(releaseFeatures.featureId, ids), isNull(releases.archivedAt)));
   const best = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
     if (role === "client" && row.status !== "released") continue;

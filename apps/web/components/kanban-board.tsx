@@ -23,15 +23,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
+import { laneOf, placeOnBoard } from "@/lib/board-place";
 import {
   applyBoardMove,
   featurePriorityLabel,
   featureStatusLabel,
   featureStatuses,
   type Feature,
+  type FeatureRelease,
   type FeatureStatus,
   type RoadmapColumn,
 } from "@/lib/features";
+import { featureCode } from "@/lib/tickets";
 import { cn } from "@/lib/utils";
 
 const headerTone: Record<FeatureStatus, string> = {
@@ -66,6 +69,9 @@ export function KanbanBoard({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const [group, setGroup] = useState<"release" | "stage" | "person">("release");
+  const [closedLanes, setClosedLanes] = useState<string[]>([]);
+  const [phoneStage, setPhoneStage] = useState<FeatureStatus>("development");
   const busy = useRef(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -75,23 +81,26 @@ export function KanbanBoard({
   const active = items.flatMap((column) => column.features).find((feature) => feature.id === activeId) ?? null;
   const lanes = releaseLanes(items);
 
-  async function commit(featureId: string, status: FeatureStatus, index: number) {
+  async function commit(featureId: string, status: FeatureStatus, index: number, releaseId?: string | null) {
     const from = items.find((column) => column.features.some((feature) => feature.id === featureId));
+    const card = from?.features.find((feature) => feature.id === featureId);
     const current = from?.features.findIndex((feature) => feature.id === featureId) ?? -1;
-    if (!from || (from.status === status && current === index) || busy.current) return;
+    const sameRelease = releaseId === undefined || (releaseId ?? "none") === (card ? laneOf(card) : "none");
+    if (!from || !card || (from.status === status && current === index && sameRelease) || busy.current) return;
     const snapshot = items;
-    const title = from.features.find((feature) => feature.id === featureId)?.title ?? "Card";
+    const release = releaseFor(items, releaseId);
     busy.current = true;
     setSaving(true);
     setError(null);
-    setItems(applyBoardMove(items, featureId, status, index));
+    setItems(applyBoardMove(items, featureId, status, index, release));
     try {
       const body = await api<{ columns: RoadmapColumn[] }>(`/api/projects/${projectId}/board/moves`, {
         method: "POST",
-        body: JSON.stringify({ featureId, status, index }),
+        body: JSON.stringify({ featureId, status, index, ...(releaseId !== undefined ? { releaseId } : {}) }),
       });
       setItems(body.columns);
-      setAnnouncement(`Moved ${title} to ${featureStatusLabel[status]}.`);
+      const where = releaseId === undefined ? "" : releaseId === null ? " and took it off a release" : ` on ${release && typeof release === "object" ? release.version : "that release"}`;
+      setAnnouncement(`Moved ${card.title} to ${featureStatusLabel[status]}${where}.`);
     } catch (caught) {
       setItems(snapshot);
       setError(caught instanceof Error ? caught.message : "Could not save that move.");
@@ -109,9 +118,9 @@ export function KanbanBoard({
     setActiveId(null);
     const overId = event.over ? String(event.over.id) : null;
     if (!overId || !editable) return;
-    const place = destination(items, String(event.active.id), overId);
+    const place = placeOnBoard(items, String(event.active.id), overId);
     if (!place) return;
-    void commit(String(event.active.id), place.status, place.index);
+    void commit(String(event.active.id), place.status, place.index, place.releaseId);
   }
 
   return (
@@ -125,20 +134,84 @@ export function KanbanBoard({
         </p>
       ) : null}
       {saving ? <p className="mt-4 text-sm text-muted-foreground">Saving the board…</p> : null}
+      <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Group the board">
+        {(
+          [
+            ["release", "By release"],
+            ["stage", "By stage"],
+            ["person", "By person"],
+          ] as const
+        ).map(([value, label]) => (
+          <Button key={value} type="button" size="sm" variant={group === value ? "default" : "outline"} aria-pressed={group === value} onClick={() => setGroup(value)}>
+            {label}
+          </Button>
+        ))}
+      </div>
+      <p className="mt-2 text-[13px] text-ink-3">Arrow keys move the focused card between stages. Shift and the up or down arrow moves it between releases.</p>
+      <div className="mt-3 flex gap-2 overflow-x-auto md:hidden" role="tablist" aria-label="Stages">
+        {featureStatuses
+          .filter((status) => status !== "backlog" && status !== "released")
+          .map((status) => (
+            <button
+              key={status}
+              type="button"
+              role="tab"
+              aria-selected={phoneStage === status}
+              className={cn("h-11 shrink-0 rounded-full px-4 text-[14px] font-bold", phoneStage === status ? "bg-foreground text-background" : "bg-card")}
+              onClick={() => setPhoneStage(status)}
+            >
+              {featureStatusLabel[status]}
+            </button>
+          ))}
+      </div>
       <DndContext
+        accessibility={{
+          announcements: {
+            onDragStart({ active }) {
+              const title = items.flatMap((column) => column.features).find((feature) => feature.id === String(active.id))?.title ?? "Card";
+              return `Picked up ${title}.`;
+            },
+            onDragOver({ over }) {
+              return over ? `Over ${String(over.id)}.` : "";
+            },
+            onDragEnd({ active }) {
+              const title = items.flatMap((column) => column.features).find((feature) => feature.id === String(active.id))?.title ?? "Card";
+              return `Dropped ${title}.`;
+            },
+            onDragCancel() {
+              return "Move cancelled.";
+            },
+          },
+        }}
         sensors={sensors}
         collisionDetection={collisionDetection}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
         onDragCancel={() => setActiveId(null)}
       >
-        <div className="mt-8 grid gap-8">
-          {lanes.map((lane) => (
+        <div className="mt-6 grid gap-8">
+          {(group === "stage" ? [{ id: "all", title: "All features", hint: "Every release", rank: 0 }] : group === "person" ? [] : lanes).map((lane) => {
+            const closed = closedLanes.includes(lane.id);
+            return (
             <section key={lane.id} aria-label={lane.title}>
-              <div className="flex items-baseline gap-2">
-                <h2 className="font-display text-[20px] font-bold">{lane.title}</h2>
-                <span className="text-[14px] text-ink-3">{lane.hint}</span>
-              </div>
+              {group === "release" ? (
+                <div className="flex items-center gap-2">
+                  <h2 className="font-display text-[20px] font-bold">{lane.title}</h2>
+                  <span className="text-[14px] text-ink-3">{lane.hint}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-expanded={!closed}
+                    onClick={() =>
+                      setClosedLanes((current) => (current.includes(lane.id) ? current.filter((id) => id !== lane.id) : [...current, lane.id]))
+                    }
+                  >
+                    {closed ? "Show" : "Hide"}
+                  </Button>
+                </div>
+              ) : null}
+              {closed ? null : (
               <div className="-mx-3 mt-3 flex flex-col gap-4 px-3 md:flex-row md:overflow-x-auto md:pb-2">
                 {featureStatuses.map((status) => (
                   <Column
@@ -146,15 +219,21 @@ export function KanbanBoard({
                     projectId={projectId}
                     status={status}
                     laneId={lane.id}
+                    phoneStage={phoneStage}
                     column={items.find((column) => column.status === status) ?? { status, features: [] }}
                     columns={items}
                     editable={editable && !saving}
-                    onMove={(featureId, nextStatus, index) => void commit(featureId, nextStatus, index)}
+                    onMove={(featureId, nextStatus, index, releaseId) => void commit(featureId, nextStatus, index, releaseId)}
                   />
                 ))}
               </div>
+              )}
             </section>
-          ))}
+            );
+          })}
+          {group === "person" ? (
+            <PersonColumns projectId={projectId} columns={items} editable={editable && !saving} onMove={(featureId, status, index) => void commit(featureId, status, index)} />
+          ) : null}
         </div>
         <DragOverlay>{active ? <CardFace feature={active} dragging /> : null}</DragOverlay>
       </DndContext>
@@ -166,6 +245,7 @@ function Column({
   projectId,
   status,
   laneId,
+  phoneStage,
   column,
   columns,
   editable,
@@ -174,16 +254,18 @@ function Column({
   projectId: string;
   status: FeatureStatus;
   laneId: string;
+  phoneStage: FeatureStatus;
   column: RoadmapColumn;
   columns: RoadmapColumn[];
   editable: boolean;
-  onMove: (featureId: string, status: FeatureStatus, index: number) => void;
+  onMove: (featureId: string, status: FeatureStatus, index: number, releaseId?: string | null) => void;
 }) {
-  const features = column.features.filter((feature) => laneOf(feature) === laneId);
+  const features = laneId === "all" ? column.features : column.features.filter((feature) => laneOf(feature) === laneId);
+  const rail = status === "backlog" || status === "released";
   const { setNodeRef, isOver } = useDroppable({ id: `lane:${laneId}:${status}`, disabled: !editable });
-  return (
-    <div className="w-full shrink-0 md:w-64">
-      <header className={cn("flex h-14 items-center gap-2 rounded-[20px] px-4", headerTone[status])}>
+  const list = (
+    <>
+      <header className={cn("sticky top-16 z-20 flex h-14 items-center gap-2 rounded-[20px] px-4", headerTone[status])}>
         <h3 className="font-display text-[18px] font-bold">{featureStatusLabel[status]}</h3>
         <span className="text-[15px] font-bold opacity-80">{features.length}</span>
       </header>
@@ -210,8 +292,21 @@ function Column({
           ))}
         </SortableContext>
       </ul>
-    </div>
+    </>
   );
+  if (rail) {
+    return (
+      <div className="w-full shrink-0 md:w-56">
+        <details className="rounded-[22px] bg-muted/70 p-2">
+          <summary className="flex h-12 cursor-pointer items-center px-2 text-[15px] font-bold">
+            {features.length === 0 ? `Show ${featureStatusLabel[status]}` : `${featureStatusLabel[status]} (${features.length})`}
+          </summary>
+          {list}
+        </details>
+      </div>
+    );
+  }
+  return <div className={cn("w-full shrink-0 md:w-64", status !== phoneStage && "max-md:hidden")}>{list}</div>;
 }
 
 function SortableCard({
@@ -227,7 +322,7 @@ function SortableCard({
   column: RoadmapColumn;
   columns: RoadmapColumn[];
   editable: boolean;
-  onMove: (featureId: string, status: FeatureStatus, index: number) => void;
+  onMove: (featureId: string, status: FeatureStatus, index: number, releaseId?: string | null) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: feature.id,
@@ -251,9 +346,29 @@ function SortableCard({
             <button
               type="button"
               className="-ml-1 cursor-grab touch-none rounded-full p-2 text-ink-3 hover:bg-muted"
-              aria-label={`Drag ${feature.title}`}
+              aria-label={`Drag ${feature.title}. Arrow keys change stage. Shift and up or down changes release.`}
+              aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowUp Shift+ArrowDown"
               {...attributes}
               {...listeners}
+              onKeyDown={(event) => {
+                const at = featureStatuses.indexOf(feature.status);
+                if (event.key === "ArrowRight" && at < featureStatuses.length - 1) {
+                  event.preventDefault();
+                  const next = featureStatuses[at + 1];
+                  if (next) onMove(feature.id, next, endIndex(columns, next, feature.id));
+                } else if (event.key === "ArrowLeft" && at > 0) {
+                  event.preventDefault();
+                  const next = featureStatuses[at - 1];
+                  if (next) onMove(feature.id, next, endIndex(columns, next, feature.id));
+                } else if (event.shiftKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+                  const lanes = releaseLanes(columns);
+                  const index = lanes.findIndex((lane) => lane.id === laneOf(feature));
+                  const next = lanes[index + (event.key === "ArrowDown" ? 1 : -1)];
+                  if (!next) return;
+                  event.preventDefault();
+                  onMove(feature.id, feature.status, 0, next.id === "none" ? null : next.id);
+                }
+              }}
             >
               <GripIcon />
             </button>
@@ -294,7 +409,8 @@ function CardFace({
         </Badge>
         {trailing}
       </div>
-      <h3 className="mt-2 font-display text-[18px] leading-[1.15] font-bold">{title}</h3>
+      <p className="mt-2 text-[12px] font-bold text-primary">{featureCode(feature.number)}</p>
+      <h3 className="font-display text-[18px] leading-[1.15] font-bold">{title}</h3>
       <div className="mt-3 flex items-center justify-end text-[13px] text-ink-3">
         {feature.assigneeName ? <Avatar name={feature.assigneeName} size={28} /> : <span>Unassigned</span>}
       </div>
@@ -311,7 +427,7 @@ function MoveMenu({
   feature: Feature;
   column: RoadmapColumn;
   columns: RoadmapColumn[];
-  onMove: (featureId: string, status: FeatureStatus, index: number) => void;
+  onMove: (featureId: string, status: FeatureStatus, index: number, releaseId?: string | null) => void;
 }) {
   const mates = column.features.filter((item) => laneOf(item) === laneOf(feature));
   const at = mates.findIndex((item) => item.id === feature.id);
@@ -375,10 +491,6 @@ function DotsIcon() {
   );
 }
 
-function laneOf(feature: Feature) {
-  return feature.release?.id ?? "none";
-}
-
 function releaseLanes(columns: RoadmapColumn[]): Lane[] {
   const features = columns.flatMap((column) => column.features);
   const lanes = new Map<string, Lane>();
@@ -415,26 +527,60 @@ function stepIndex(column: RoadmapColumn, feature: Feature, direction: -1 | 1) {
   return direction < 0 ? neighborAt : neighborAt + 1;
 }
 
-// shortcut: drag cannot move a card onto another release, upgrade when the move API accepts a release id
-function destination(columns: RoadmapColumn[], featureId: string, overId: string) {
-  const from = columns.find((column) => column.features.some((feature) => feature.id === featureId));
-  const feature = from?.features.find((item) => item.id === featureId);
-  if (!from || !feature) return null;
-  const lane = laneOf(feature);
+function releaseFor(columns: RoadmapColumn[], releaseId?: string | null): FeatureRelease | null | undefined {
+  if (releaseId === undefined) return undefined;
+  if (releaseId === null) return null;
+  return columns.flatMap((column) => column.features).find((feature) => feature.release?.id === releaseId)?.release ?? {
+    id: releaseId,
+    version: "Release",
+    name: null,
+    status: "scheduled",
+  };
+}
 
-  if (overId.startsWith("lane:")) {
-    const rest = overId.slice("lane:".length);
-    const split = rest.lastIndexOf(":");
-    if (rest.slice(0, split) !== lane) return null;
-    const status = rest.slice(split + 1);
-    if (!(featureStatuses as readonly string[]).includes(status)) return null;
-    return { status: status as FeatureStatus, index: endIndex(columns, status as FeatureStatus, featureId) };
+function PersonColumns({
+  projectId,
+  columns,
+  editable,
+  onMove,
+}: {
+  projectId: string;
+  columns: RoadmapColumn[];
+  editable: boolean;
+  onMove: (featureId: string, status: FeatureStatus, index: number) => void;
+}) {
+  const people = new Map<string, Feature[]>();
+  for (const feature of columns.flatMap((column) => column.features)) {
+    const key = feature.assigneeName ?? "Unassigned";
+    people.set(key, [...(people.get(key) ?? []), feature]);
   }
-
-  const to = columns.find((column) => column.features.some((item) => item.id === overId));
-  const target = to?.features.find((item) => item.id === overId);
-  if (!to || !target || laneOf(target) !== lane) return null;
-  const without = to.features.filter((item) => item.id !== featureId);
-  const index = without.findIndex((item) => item.id === overId);
-  return { status: to.status, index: index < 0 ? without.length : index };
+  if (people.size === 0) people.set("Unassigned", []);
+  return (
+    <div className="flex flex-col gap-4 md:flex-row md:overflow-x-auto">
+      {[...people.entries()].map(([name, cards]) => (
+        <section key={name} aria-label={name} className="w-full shrink-0 md:w-72">
+          <h2 className="font-display sticky top-16 z-20 flex h-14 items-center rounded-[20px] bg-card px-4 text-[18px] font-bold">
+            {name}
+            <span className="ml-2 text-[15px] text-ink-3">{cards.length}</span>
+          </h2>
+          <ul className="mt-2 grid gap-2">
+            {cards.length === 0 ? <li className="text-[14px] text-ink-3">Nothing here</li> : null}
+            {cards.map((feature) => (
+              <li key={feature.id} className="rounded-[20px] bg-muted p-3">
+                <CardFace feature={feature} projectId={projectId} />
+                {editable ? (
+                  <MoveMenu
+                    feature={feature}
+                    column={columns.find((column) => column.status === feature.status) ?? { status: feature.status, features: [feature] }}
+                    columns={columns}
+                    onMove={onMove}
+                  />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
 }

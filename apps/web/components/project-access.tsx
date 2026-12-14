@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ConfirmButton } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
@@ -66,9 +67,14 @@ export function ProjectAccess({ projectId, shared }: { projectId: string; shared
               <span className="block font-medium">{member.name}</span>
               <span className="text-sm text-muted-foreground">{member.email}</span>
             </span>
-            <Button type="button" variant="quiet" onClick={() => void onRemove(member.id)}>
-              Remove {member.name}
-            </Button>
+            <ConfirmButton
+              label={`Remove ${member.name}`}
+              title={`Remove ${member.name}?`}
+              description={`${member.name} will lose access to this project.`}
+              confirmLabel="Remove access"
+              variant="quiet"
+              onConfirm={() => void onRemove(member.id)}
+            />
           </li>
         ))}
       </ul>

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTheme } from "next-themes";
 import { NotificationBell } from "@/components/notification-bell";
+import { ReleasePublishQueue } from "@/components/release-publish-queue";
 import { Avatar, initials } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
@@ -38,6 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <AppTopBar />
+      {signedIn ? <ReleasePublishQueue /> : null}
       <main
         id="content"
         tabIndex={-1}
@@ -60,6 +63,10 @@ function AppTopBar() {
   const menuRef = useRef<HTMLDialogElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const commandRef = useRef<HTMLDialogElement>(null);
+  const shortcutsRef = useRef<HTMLDialogElement>(null);
+  const [commandQuery, setCommandQuery] = useState("");
+  const { theme, setTheme } = useTheme();
 
   const links: NavItem[] = user
     ? [
@@ -78,6 +85,45 @@ function AppTopBar() {
   useEffect(() => {
     if (menuRef.current?.open) menuRef.current.close();
   }, [pathname]);
+
+  useEffect(() => {
+    let goPending = false;
+    let goTimer: ReturnType<typeof setTimeout> | undefined;
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        commandRef.current?.showModal();
+        setCommandQuery("");
+      }
+      const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLElement && event.target.isContentEditable);
+      if (event.key === "?" && !typing) shortcutsRef.current?.showModal();
+      if (event.shiftKey && event.key.toLowerCase() === "d" && !typing) {
+        setTheme(theme === "dark" ? "light" : "dark");
+      }
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (goPending) {
+        goPending = false;
+        if (goTimer) clearTimeout(goTimer);
+        const destination: Record<string, string> = { h: "/", p: "/projects", t: "/tickets", r: "/releases" };
+        if (destination[key]) router.push(destination[key]);
+      } else if (key === "g") {
+        goPending = true;
+        goTimer = setTimeout(() => { goPending = false; }, 900);
+      }
+      if (key === "n") {
+        const project = pathname.match(/^\/projects\/([^/]+)/);
+        if (project) router.push(staff ? `/projects/${project[1]}/features/new` : `/projects/${project[1]}/tickets/new`);
+      }
+      if (key === "m" && pathname.includes("/board")) {
+        const active = document.activeElement;
+        const card = active instanceof HTMLElement ? active.closest("article") : null;
+        card?.querySelector<HTMLButtonElement>('button[aria-label^="Move "]')?.click();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => { window.removeEventListener("keydown", onKeyDown); if (goTimer) clearTimeout(goTimer); };
+  }, [theme, setTheme, router]);
 
   async function signOut() {
     await authClient.signOut();
@@ -136,7 +182,7 @@ function AppTopBar() {
         <div className="ml-auto flex items-center gap-1">
           {user ? (
             <>
-              <SearchTrigger />
+              <SearchTrigger onClick={() => commandRef.current?.showModal()} />
               <NotificationBell />
               <AccountMenu name={user.name} role={roleLabel(role)} onSignOut={signOut}>
                 <button type="button" className="ml-1 grid size-11 place-items-center rounded-full" aria-label={`${initials(user.name)}, Account, ${user.name}`}>
@@ -190,17 +236,18 @@ function AppTopBar() {
           </form>
         </dialog>
       ) : null}
+      {user ? <CommandMenu dialogRef={commandRef} query={commandQuery} setQuery={setCommandQuery} staff={staff} theme={theme} setTheme={setTheme} /> : null}
+      {user ? <ShortcutHelp dialogRef={shortcutsRef} /> : null}
     </header>
   );
 }
 
-function SearchTrigger() {
+function SearchTrigger({ onClick }: { onClick: () => void }) {
   return (
     <>
       <button
         type="button"
-        disabled
-        aria-disabled="true"
+        onClick={onClick}
         className="hidden h-10 w-56 items-center gap-2 rounded-full bg-white/10 pr-1.5 pl-3 text-[14px] text-white/80 disabled:opacity-100 xl:flex"
       >
         <SearchIcon />
@@ -212,8 +259,7 @@ function SearchTrigger() {
       </button>
       <button
         type="button"
-        disabled
-        aria-disabled="true"
+        onClick={onClick}
         aria-label="Search and commands"
         className="grid size-11 place-items-center rounded-full text-white disabled:opacity-100 xl:hidden"
       >
@@ -221,6 +267,35 @@ function SearchTrigger() {
       </button>
     </>
   );
+}
+
+function CommandMenu({ dialogRef, query, setQuery, staff, theme, setTheme }: { dialogRef: React.RefObject<HTMLDialogElement | null>; query: string; setQuery: (value: string) => void; staff: boolean; theme: string | undefined; setTheme: (theme: string) => void }) {
+  const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const commands = [
+    { label: "Home", href: "/", keywords: "dashboard" },
+    { label: "Projects", href: "/projects", keywords: "work" },
+    { label: "Tickets", href: "/tickets", keywords: "support" },
+    { label: "Inbox", href: "/notifications", keywords: "notifications" },
+    ...(staff ? [{ label: "Roadmap", href: "/roadmap", keywords: "features" }, { label: "Releases", href: "/releases", keywords: "changelog" }] : []),
+  ].filter((item) => `${item.label} ${item.keywords}`.toLowerCase().includes(query.toLowerCase()));
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focus = () => inputRef.current?.focus();
+    dialog.addEventListener("close", focus);
+    return () => dialog.removeEventListener("close", focus);
+  }, [dialogRef]);
+  return <dialog ref={dialogRef} aria-label="Command menu" className="fixed inset-0 m-auto w-[min(92vw,36rem)] rounded-2xl border border-border bg-card p-0 text-foreground shadow-pop backdrop:bg-foreground/50" onClick={(event) => { if (event.target === dialogRef.current) dialogRef.current?.close(); }}>
+    <div className="border-b border-border p-4"><label className="sr-only" htmlFor="command-search">Search commands</label><input id="command-search" ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pages and actions…" className="h-12 w-full rounded-xl border border-input bg-background px-4 text-base" onKeyDown={(event) => { if (event.key === "Escape") dialogRef.current?.close(); if (event.key === "Enter" && commands[0]) { event.preventDefault(); router.push(commands[0].href); dialogRef.current?.close(); } }} /></div>
+    <ul className="max-h-80 overflow-auto p-2">{commands.map((item) => <li key={item.href}><button className="flex h-12 w-full items-center rounded-xl px-4 text-left hover:bg-muted" onClick={() => { router.push(item.href); dialogRef.current?.close(); }}>{item.label}<span className="ml-auto text-sm text-muted-foreground">Go to page</span></button></li>)}<li><button className="flex h-12 w-full items-center rounded-xl px-4 text-left hover:bg-muted" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>Switch to {theme === "dark" ? "light" : "dark"} mode<span className="ml-auto text-sm text-muted-foreground">Shift+D</span></button></li>{commands.length === 0 ? <li className="px-4 py-6 text-sm text-muted-foreground">No matching commands.</li> : null}</ul>
+    <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">↑↓ to browse · Enter to open · Esc to close</div>
+  </dialog>;
+}
+
+function ShortcutHelp({ dialogRef }: { dialogRef: React.RefObject<HTMLDialogElement | null> }) {
+  const rows = [["⌘/Ctrl + K", "Open command menu"], ["?", "Show keyboard shortcuts"], ["G then H", "Go to Home"], ["G then P", "Go to Projects"], ["G then T", "Go to Tickets"], ["G then R", "Go to Releases"], ["N", "Create ticket or feature on a project"], ["M", "Open Move menu for focused board card"], ["Shift + D", "Switch light and dark mode"]];
+  return <dialog ref={dialogRef} aria-labelledby="shortcut-title" className="fixed inset-0 m-auto w-[min(92vw,34rem)] rounded-2xl border border-border bg-card p-6 text-foreground shadow-pop backdrop:bg-foreground/50"><h2 id="shortcut-title" className="font-display text-2xl font-bold">Keyboard shortcuts</h2><dl className="mt-4 divide-y divide-border">{rows.map(([key, action]) => <div key={key} className="flex items-center justify-between gap-4 py-3"><dt className="text-sm">{action}</dt><dd><Kbd>{key}</Kbd></dd></div>)}</dl><form method="dialog" className="mt-5 text-right"><button className="h-11 rounded-full bg-foreground px-5 font-semibold text-background">Done</button></form></dialog>;
 }
 
 function MobileTabBar() {

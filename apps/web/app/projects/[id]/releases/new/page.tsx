@@ -43,13 +43,14 @@ export default function NewReleasePage() {
       });
   }, [params.id]);
 
-  async function onSubmit(values: ReleaseFormValues) {
+  async function onSubmit(values: ReleaseFormValues): Promise<Release> {
     const body = await api<{ release: Release }>(`/api/projects/${params.id}/releases`, {
       method: "POST",
       body: JSON.stringify(values),
     });
     router.push(`/projects/${params.id}/releases/${body.release.id}`);
     router.refresh();
+    return body.release;
   }
 
   return (

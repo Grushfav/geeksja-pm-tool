@@ -73,7 +73,7 @@ body { background: var(--background); color: var(--foreground); font-family: var
 /* Signal shell: match the ink bar and bottom tabs, and keep focused controls clear of them. */
 :root { color-scheme: light; }
 .dark { color-scheme: dark; }
-html { scroll-padding-top: 4.5rem; scroll-padding-bottom: 6rem; }
+html { scroll-padding-top: 4.5rem; scroll-padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
 @media (min-width: 1024px) {
   html { scroll-padding-bottom: 1.5rem; }
 }
@@ -83,6 +83,9 @@ html.ticket-dock :focus-visible { scroll-margin-bottom: calc(18rem + env(safe-ar
   html.ticket-dock { scroll-padding-bottom: 14rem; }
   html.ticket-dock :focus-visible { scroll-margin-bottom: 14rem; }
 }
-:focus-visible { scroll-margin-top: 5rem; scroll-margin-bottom: 6rem; }
+:focus-visible { scroll-margin-top: 5rem; scroll-margin-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) {
+  :focus-visible { scroll-margin-bottom: 1.5rem; }
+}
 dialog { color: inherit; max-width: none; }
 dialog::backdrop { background: rgb(20 20 43 / 0.5); }

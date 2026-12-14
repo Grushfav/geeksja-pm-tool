@@ -17,18 +17,20 @@ export default function NewReleasePage() {
   const { data, isPending } = authClient.useSession();
   const role = roleOf(data?.user);
   const [name, setName] = useState("Project");
+  const [shared, setShared] = useState<boolean | null>(null);
   const [features, setFeatures] = useState<Feature[] | null>(null);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
-      api<{ project: { name: string } }>(`/api/projects/${params.id}`),
+      api<{ project: { name: string; visibility: "internal" | "shared" } }>(`/api/projects/${params.id}`),
       api<{ features: Feature[] }>(`/api/projects/${params.id}/features`),
       api<{ tickets: Ticket[] }>(`/api/projects/${params.id}/tickets`),
     ])
       .then(([projectBody, featureBody, ticketBody]) => {
         setName(projectBody.project.name);
+        setShared(projectBody.project.visibility === "shared");
         setFeatures(featureBody.features);
         setTickets(ticketBody.tickets);
       })
@@ -73,6 +75,7 @@ export default function NewReleasePage() {
             features={features}
             tickets={tickets}
             submitLabel="Create release"
+            shared={shared}
             onSubmit={onSubmit}
           />
         </div>

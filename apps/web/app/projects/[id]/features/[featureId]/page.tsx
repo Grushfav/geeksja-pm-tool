@@ -7,7 +7,7 @@ import { CommentThread } from "@/components/comment-thread";
 import { FeatureMeta } from "@/components/feature-meta";
 import { ProjectTabs } from "@/components/project-tabs";
 import { PageTitle } from "@/components/page-title";
-import { ConfirmButton } from "@/components/ui/alert-dialog";
+import { DangerMenu } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api } from "@/lib/api";
@@ -144,10 +144,10 @@ export default function FeaturePage() {
             <Button asChild variant="outline">
               <Link href={`/projects/${params.id}/features/${feature.id}/edit`}>Edit</Link>
             </Button>
-            <ConfirmButton
-              label="Delete"
-              title="Delete this feature?"
-              description={`Delete ${feature.title}? This cannot be undone.`}
+            <DangerMenu
+              title={`Delete ${feature.title}?`}
+              description={`This permanently deletes ${feature.title}. It cannot be undone.`}
+              confirmLabel="Delete forever"
               onConfirm={() => void deleteFeature()}
             />
           </div>
@@ -232,13 +232,13 @@ export default function FeaturePage() {
                         Edit
                       </Button>
                     ) : null}
-                    <ConfirmButton
-                      label="Delete"
-                      title="Delete this update?"
-                      description="Delete this update? This cannot be undone."
-                      confirmLabel="Delete"
+                    <DangerMenu
+                      label="More"
                       variant="ghost"
                       size="sm"
+                      title={`Delete the update by ${update.authorName}?`}
+                      description={`This permanently deletes the update by ${update.authorName}. It cannot be undone.`}
+                      confirmLabel="Delete forever"
                       onConfirm={() => void deleteUpdate(update.id)}
                     />
                   </div>

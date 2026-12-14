@@ -1,8 +1,9 @@
 "use client";
 
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 export function AlertDialog(props: ComponentProps<typeof AlertDialogPrimitive.Root>) {
@@ -48,6 +49,75 @@ export function AlertDialogCancel({ className, ...props }: ComponentProps<typeof
 
 export function AlertDialogAction({ className, ...props }: ComponentProps<typeof AlertDialogPrimitive.Action>) {
   return <AlertDialogPrimitive.Action className={cn(buttonVariants({ variant: "danger", size: "44" }), className)} type="button" {...props} />;
+}
+
+export function DangerMenu({
+  label = "More",
+  title,
+  description,
+  confirmLabel = "Delete",
+  onConfirm,
+  onArchive,
+  archiveLabel = "Archive",
+  size = "44",
+  variant = "outline",
+}: {
+  label?: string;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  onArchive?: () => void;
+  archiveLabel?: string;
+  size?: "default" | "sm" | "lg" | "40" | "44" | "48";
+  variant?: "default" | "outline" | "ghost" | "destructive" | "danger" | "quiet";
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant={variant} size={size} aria-haspopup="menu">
+            {label}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {onArchive ? <DropdownMenuItem onSelect={() => onArchive()}>{archiveLabel}</DropdownMenuItem> : null}
+          <DropdownMenuItem
+            className="text-destructive data-[highlighted]:text-destructive"
+            onSelect={() => {
+              window.setTimeout(() => setOpen(true), 0);
+            }}
+          >
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            {onArchive ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="44"
+                onClick={() => {
+                  setOpen(false);
+                  onArchive();
+                }}
+              >
+                Archive instead
+              </Button>
+            ) : null}
+            <AlertDialogAction onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
 }
 
 export function ConfirmButton({

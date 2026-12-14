@@ -13,6 +13,7 @@ export function TicketThread({
   ticket,
   messages,
   staff,
+  replyName = null,
   pending,
   error,
   onSend,
@@ -21,6 +22,7 @@ export function TicketThread({
   ticket: Ticket;
   messages: TicketMessage[];
   staff: boolean;
+  replyName?: string | null;
   pending: boolean;
   error: string | null;
   onSend: (body: string, internal: boolean) => Promise<void>;
@@ -76,6 +78,7 @@ export function TicketThread({
       <TicketComposer
         staff={staff}
         authorName={ticket.authorName}
+        replyName={replyName}
         closed={ticket.status === "closed"}
         pending={pending}
         error={error}
@@ -97,6 +100,7 @@ export function TicketThread({
 function TicketComposer({
   staff,
   authorName,
+  replyName,
   closed,
   pending,
   error,
@@ -105,6 +109,7 @@ function TicketComposer({
 }: {
   staff: boolean;
   authorName: string;
+  replyName: string | null;
   closed: boolean;
   pending: boolean;
   error: string | null;
@@ -116,6 +121,12 @@ function TicketComposer({
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [body, setBody] = useState("");
   const note = staff && mode === "note";
+  const replyTo = staff ? replyLabel(replyName) : "Reply";
+  const visibleTo = staff
+    ? replyName
+      ? `${replyName} can see this reply.`
+      : "The client can see this reply."
+    : `${authorName} can see this reply.`;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -168,7 +179,7 @@ function TicketComposer({
                     )}
                     onClick={() => setMode("reply")}
                   >
-                    {replyLabel(authorName)}
+                    {replyTo}
                   </button>
                   <button
                     type="button"
@@ -186,12 +197,12 @@ function TicketComposer({
                 <p className="px-4 pt-2 text-[14px] font-bold">Reply</p>
               )}
               <p id={hintId} className={cn("px-4 pb-1 text-[13px]", note && "font-bold")}>
-                {note ? "Team only. Clients never see this." : `${authorName} can see this reply.`}
+                {note ? "Team only. Clients never see this." : visibleTo}
               </p>
               {staff ? <p className="sr-only">Command Enter sends. Command slash switches between reply and team note.</p> : null}
               <div className="flex items-end rounded-[20px] bg-card p-1 text-foreground">
                 <label className="sr-only" htmlFor={fieldId}>
-                  {note ? "Team note" : `Reply to ${authorName}`}
+                  {note ? "Team note" : replyTo}
                 </label>
                 <Textarea
                   id={fieldId}
@@ -231,9 +242,10 @@ function TicketComposer({
   );
 }
 
-function replyLabel(name: string) {
-  const first = name.trim().split(/\s+/)[0] || "the client";
-  return first.length > 16 ? "Reply" : `Reply to ${first}`;
+function replyLabel(name: string | null) {
+  const first = name?.trim().split(/\s+/)[0] ?? "";
+  if (!first || first.length > 16) return "Reply";
+  return `Reply to ${first}`;
 }
 
 function ClipIcon() {

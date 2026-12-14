@@ -35,7 +35,7 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
   return (
     <DropdownMenuPrimitive.Item
       className={cn(
-        "flex h-11 cursor-pointer items-center rounded-xl px-3 text-[15px] font-semibold select-none data-[highlighted]:bg-muted",
+        "flex h-11 cursor-pointer items-center rounded-xl px-3 text-[15px] font-semibold select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-muted",
         className,
       )}
       {...props}

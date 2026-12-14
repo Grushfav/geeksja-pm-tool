@@ -8,7 +8,7 @@ import { PageTitle } from "@/components/page-title";
 import { ProjectAccess } from "@/components/project-access";
 import { ProjectHero } from "@/components/project-tabs";
 import { WelcomeTour } from "@/components/welcome-tour";
-import { ConfirmButton } from "@/components/ui/alert-dialog";
+import { DangerMenu } from "@/components/ui/alert-dialog";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,7 @@ export default function ProjectPage() {
   const [pending, setPending] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteProjects, setInviteProjects] = useState<InviteProject[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [body, featureBody, updateBody, ticketBody, releaseBody] = await Promise.all([
@@ -98,6 +99,26 @@ export default function ProjectPage() {
     await api(`/api/projects/${project.id}`, { method: "DELETE" });
     router.push("/projects");
     router.refresh();
+  }
+
+  async function onArchive() {
+    if (!project || project.status === "archived") return;
+    setActionError(null);
+    try {
+      const body = await api<{ project: Project }>(`/api/projects/${project.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: project.name,
+          summary: project.summary ?? "",
+          description: project.description ?? "",
+          status: "archived",
+          visibility: project.visibility,
+        }),
+      });
+      setProject(body.project);
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Could not archive this project.");
+    }
   }
 
   if (error) return <p className="text-destructive" role="alert">{error}</p>;
@@ -153,17 +174,21 @@ export default function ProjectPage() {
                 <Button asChild variant="outline">
                   <Link href={`/projects/${project.id}/edit`}>Edit</Link>
                 </Button>
-                <ConfirmButton
-                  label="Delete"
-                  title="Delete this project?"
-                  description={`Delete ${project.name}? This cannot be undone.`}
+                <DangerMenu
+                  label="More"
+                  title={`Delete ${project.name}?`}
+                  description={`This permanently deletes ${project.name} and everything in it. It cannot be undone.`}
+                  confirmLabel="Delete forever"
                   onConfirm={() => void onDelete()}
+                  onArchive={project.status === "archived" ? undefined : () => void onArchive()}
+                  archiveLabel="Archive project"
                 />
               </>
             ) : null}
           </div>
         ) : null}
       </div>
+      {actionError ? <p className="mt-3 text-sm text-destructive">{actionError}</p> : null}
       {project.description ? <p className="mt-4 max-w-3xl leading-relaxed whitespace-pre-wrap">{project.description}</p> : null}
       <WelcomeTour enabled={role === "client"} />
       {role === "admin" ? <ProjectAccess projectId={project.id} shared={project.visibility === "shared"} /> : null}

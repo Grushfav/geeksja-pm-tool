@@ -216,6 +216,7 @@ export default function TicketPage() {
         </ul>
       ) : null}
       <TicketThread
+        replyName={staff ? clientReplyName(ticket, messages, members) : null}
         ticket={ticket}
         messages={messages}
         staff={staff}
@@ -226,4 +227,11 @@ export default function TicketPage() {
       />
     </article>
   );
+}
+
+function clientReplyName(ticket: Ticket, messages: TicketMessage[], members: Member[]) {
+  if (members.length === 0) return null;
+  const staffIds = new Set(members.map((member) => member.id));
+  if (!staffIds.has(ticket.authorId)) return ticket.authorName;
+  return messages.find((message) => message.internal !== true && !staffIds.has(message.authorId))?.authorName ?? null;
 }

@@ -196,26 +196,42 @@ export function NotificationsScreen() {
       {items && items.length === 0 && !error ? (
         <p className="mt-10 text-muted-foreground">{filter === "unread" ? "You're caught up." : "Nothing here yet."}</p>
       ) : null}
-      <ul className="mt-6 divide-y divide-border border-y border-border">
-        {items?.map((item) => (
-          <li key={item.id}>
-            <Link
-              href={notificationHref(item.link)}
-              className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 py-4 hover:bg-card sm:px-2"
-              onClick={() => void markOne(item)}
-            >
-              <span className={`mt-2 size-2 rounded-full ${item.readAt ? "bg-transparent" : "bg-primary"}`} aria-hidden="true" />
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className={item.readAt ? "font-medium" : "font-semibold"}>{item.title}</span>
-                  <span className="text-xs text-muted-foreground">{formatAgo(item.createdAt)}</span>
-                </span>
-                {item.body ? <span className="mt-1 block text-sm text-muted-foreground">{item.body}</span> : null}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {(["Today", "Earlier"] as const).map((label) => {
+        const rows = items?.filter((item) => dayGroup(item.createdAt) === label) ?? [];
+        if (rows.length === 0) return null;
+        return (
+          <section key={label} className="mt-6" aria-labelledby={`inbox-${label}`}>
+            <h2 id={`inbox-${label}`} className="text-[14px] font-bold text-ink-3">
+              {label}
+            </h2>
+            <ul className="mt-2 overflow-hidden rounded-[24px] bg-card">
+              {rows.map((item) => (
+                <li key={item.id} className="border-t-2 border-background first:border-t-0">
+                  <Link
+                    href={notificationHref(item.link)}
+                    className="flex items-start gap-4 p-4 hover:bg-muted/60 lg:p-5"
+                    onClick={() => void markOne(item)}
+                  >
+                    <span
+                      className={`mt-2 size-2.5 shrink-0 rounded-full ${item.readAt ? "bg-transparent" : "bg-primary"}`}
+                      aria-hidden="true"
+                    >
+                      {item.readAt ? null : <span className="sr-only">Unread</span>}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-[16px] ${item.readAt ? "font-medium text-muted-foreground" : "font-bold"}`}>
+                        {item.title}
+                      </span>
+                      {item.body ? <span className="mt-0.5 block truncate text-[15px] text-muted-foreground">{item.body}</span> : null}
+                      <span className="mt-0.5 block text-[13px] text-ink-3">{formatAgo(item.createdAt)}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
       <section id="preferences" className="mt-14 border-t border-border pt-8">
         <h2 className="font-display text-[22px] font-bold leading-tight">Preferences</h2>
@@ -276,4 +292,11 @@ export function NotificationsScreen() {
       </section>
     </div>
   );
+}
+
+function dayGroup(value: string) {
+  const then = new Date(value);
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return then >= start ? "Today" : "Earlier";
 }

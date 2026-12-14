@@ -17,35 +17,40 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { FeatureMeta } from "@/components/feature-meta";
+import { useRef, useState, type ReactNode } from "react";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import {
   applyBoardMove,
+  featurePriorityLabel,
   featureStatusLabel,
   featureStatuses,
   type Feature,
   type FeatureStatus,
   type RoadmapColumn,
 } from "@/lib/features";
+import { cn } from "@/lib/utils";
 
-const columnAccent: Record<FeatureStatus, string> = {
-  backlog: "border-t-[var(--stage-backlog)]",
-  planned: "border-t-[var(--stage-planned)]",
-  development: "border-t-[var(--stage-development)]",
-  testing: "border-t-[var(--stage-testing)]",
-  ready: "border-t-[var(--stage-ready)]",
-  released: "border-t-[var(--stage-released)]",
+const headerTone: Record<FeatureStatus, string> = {
+  backlog: "bg-muted text-foreground",
+  planned: "bg-lilac text-on-fill",
+  development: "bg-primary text-primary-foreground",
+  testing: "bg-mango text-on-fill",
+  ready: "bg-mint text-on-fill",
+  released: "bg-foreground text-background",
 };
 
 const collisionDetection: CollisionDetection = (args) => {
   const hits = pointerWithin(args);
   const pool = hits.length > 0 ? hits : closestCorners(args);
-  const card = pool.find((hit) => !(featureStatuses as readonly string[]).includes(String(hit.id)));
+  const card = pool.find((hit) => !String(hit.id).startsWith("lane:"));
   return card ? [card] : pool;
 };
+
+type Lane = { id: string; title: string; hint: string; rank: number };
 
 export function KanbanBoard({
   projectId,
@@ -60,6 +65,7 @@ export function KanbanBoard({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
   const busy = useRef(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -67,12 +73,14 @@ export function KanbanBoard({
   );
 
   const active = items.flatMap((column) => column.features).find((feature) => feature.id === activeId) ?? null;
+  const lanes = releaseLanes(items);
 
   async function commit(featureId: string, status: FeatureStatus, index: number) {
     const from = items.find((column) => column.features.some((feature) => feature.id === featureId));
     const current = from?.features.findIndex((feature) => feature.id === featureId) ?? -1;
     if (!from || (from.status === status && current === index) || busy.current) return;
     const snapshot = items;
+    const title = from.features.find((feature) => feature.id === featureId)?.title ?? "Card";
     busy.current = true;
     setSaving(true);
     setError(null);
@@ -83,6 +91,7 @@ export function KanbanBoard({
         body: JSON.stringify({ featureId, status, index }),
       });
       setItems(body.columns);
+      setAnnouncement(`Moved ${title} to ${featureStatusLabel[status]}.`);
     } catch (caught) {
       setItems(snapshot);
       setError(caught instanceof Error ? caught.message : "Could not save that move.");
@@ -105,29 +114,11 @@ export function KanbanBoard({
     void commit(String(event.active.id), place.status, place.index);
   }
 
-  function onDragCancel() {
-    setActiveId(null);
-  }
-
-  const board = (
-    <div className="-mx-5 mt-8 overflow-x-auto px-5 pb-4">
-      <div className="flex w-full flex-col gap-4 md:w-max md:flex-row md:items-start">
-      {items.map((column) => (
-        <Column
-          key={column.status}
-          projectId={projectId}
-          column={column}
-          columns={items}
-          editable={editable && !saving}
-          onMove={(featureId, status, index) => void commit(featureId, status, index)}
-        />
-      ))}
-      </div>
-    </div>
-  );
-
   return (
     <div>
+      <p className="sr-only" aria-live="polite">
+        {announcement}
+      </p>
       {error ? (
         <p role="alert" className="mt-4 text-sm text-destructive">
           {error} The board is back where it was.
@@ -139,10 +130,33 @@ export function KanbanBoard({
         collisionDetection={collisionDetection}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
+        onDragCancel={() => setActiveId(null)}
       >
-        {board}
-        <DragOverlay>{active ? <CardFace feature={active} /> : null}</DragOverlay>
+        <div className="mt-8 grid gap-8">
+          {lanes.map((lane) => (
+            <section key={lane.id} aria-label={lane.title}>
+              <div className="flex items-baseline gap-2">
+                <h2 className="font-display text-[20px] font-bold">{lane.title}</h2>
+                <span className="text-[14px] text-ink-3">{lane.hint}</span>
+              </div>
+              <div className="-mx-3 mt-3 flex flex-col gap-4 px-3 md:flex-row md:overflow-x-auto md:pb-2">
+                {featureStatuses.map((status) => (
+                  <Column
+                    key={status}
+                    projectId={projectId}
+                    status={status}
+                    laneId={lane.id}
+                    column={items.find((column) => column.status === status) ?? { status, features: [] }}
+                    columns={items}
+                    editable={editable && !saving}
+                    onMove={(featureId, nextStatus, index) => void commit(featureId, nextStatus, index)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+        <DragOverlay>{active ? <CardFace feature={active} dragging /> : null}</DragOverlay>
       </DndContext>
     </div>
   );
@@ -150,35 +164,39 @@ export function KanbanBoard({
 
 function Column({
   projectId,
+  status,
+  laneId,
   column,
   columns,
   editable,
   onMove,
 }: {
   projectId: string;
+  status: FeatureStatus;
+  laneId: string;
   column: RoadmapColumn;
   columns: RoadmapColumn[];
   editable: boolean;
   onMove: (featureId: string, status: FeatureStatus, index: number) => void;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: column.status, disabled: !editable });
+  const features = column.features.filter((feature) => laneOf(feature) === laneId);
+  const { setNodeRef, isOver } = useDroppable({ id: `lane:${laneId}:${status}`, disabled: !editable });
   return (
-    <section
-      className={`w-full shrink-0 rounded-lg border border-border border-t-4 bg-card md:w-64 ${columnAccent[column.status]} ${
-        isOver ? "ring-2 ring-ring" : ""
-      }`}
-      aria-labelledby={`column-${column.status}`}
-    >
-      <header className="flex items-baseline justify-between gap-2 px-3 py-3">
-        <h2 id={`column-${column.status}`} className="font-medium">
-          {featureStatusLabel[column.status]}
-        </h2>
-        <span className="text-xs text-muted-foreground">{column.features.length}</span>
+    <div className="w-full shrink-0 md:w-64">
+      <header className={cn("flex h-14 items-center gap-2 rounded-[20px] px-4", headerTone[status])}>
+        <h3 className="font-display text-[18px] font-bold">{featureStatusLabel[status]}</h3>
+        <span className="text-[15px] font-bold opacity-80">{features.length}</span>
       </header>
-      <ul ref={setNodeRef} className="grid min-h-16 gap-2 px-3 pb-3">
-        <SortableContext items={column.features.map((feature) => feature.id)} strategy={verticalListSortingStrategy}>
-          {column.features.length === 0 ? <li className="pb-2 text-sm text-muted-foreground">Nothing here.</li> : null}
-          {column.features.map((feature) => (
+      <ul
+        ref={setNodeRef}
+        className={cn(
+          "mt-2 grid min-h-24 gap-2 rounded-[22px] bg-muted/70 p-2",
+          isOver && "ring-2 ring-foreground ring-dashed",
+        )}
+      >
+        <SortableContext items={features.map((feature) => feature.id)} strategy={verticalListSortingStrategy}>
+          {features.length === 0 ? <li className="grid h-20 place-items-center text-[14px] text-ink-3">Nothing here</li> : null}
+          {features.map((feature) => (
             <li key={feature.id}>
               <SortableCard
                 feature={feature}
@@ -192,7 +210,7 @@ function Column({
           ))}
         </SortableContext>
       </ul>
-    </section>
+    </div>
   );
 }
 
@@ -215,52 +233,69 @@ function SortableCard({
     id: feature.id,
     disabled: !editable,
   });
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
   return (
     <article
       ref={setNodeRef}
-      style={style}
-      className={`rounded-md border border-border bg-background px-3 py-3 ${isDragging ? "opacity-40" : ""}`}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "rounded-[20px] bg-card p-4 transition-shadow hover:shadow-lift",
+        isDragging && "opacity-40",
+      )}
     >
-      <div className="flex items-start gap-2">
-        {editable ? (
-          <button
-            type="button"
-            className="mt-0.5 cursor-grab touch-none rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={`Drag ${feature.title}`}
-            {...attributes}
-            {...listeners}
-          >
-            <GripIcon />
-          </button>
-        ) : null}
-        <div className="min-w-0 flex-1">
-          <CardFace feature={feature} projectId={projectId} />
-        </div>
-        {editable ? (
-          <MoveMenu feature={feature} column={column} columns={columns} onMove={onMove} />
-        ) : null}
-      </div>
+      <CardFace
+        feature={feature}
+        projectId={projectId}
+        leading={
+          editable ? (
+            <button
+              type="button"
+              className="-ml-1 cursor-grab touch-none rounded-full p-2 text-ink-3 hover:bg-muted"
+              aria-label={`Drag ${feature.title}`}
+              {...attributes}
+              {...listeners}
+            >
+              <GripIcon />
+            </button>
+          ) : null
+        }
+        trailing={editable ? <MoveMenu feature={feature} column={column} columns={columns} onMove={onMove} /> : null}
+      />
     </article>
   );
 }
 
-function CardFace({ feature, projectId }: { feature: Feature; projectId?: string }) {
+function CardFace({
+  feature,
+  projectId,
+  dragging = false,
+  leading,
+  trailing,
+}: {
+  feature: Feature;
+  projectId?: string;
+  dragging?: boolean;
+  leading?: ReactNode;
+  trailing?: ReactNode;
+}) {
   const title = projectId ? (
-    <Link href={`/projects/${projectId}/features/${feature.id}`} className="font-medium leading-snug hover:text-primary">
+    <Link href={`/projects/${projectId}/features/${feature.id}`} className="hover:text-primary">
       {feature.title}
     </Link>
   ) : (
-    <p className="font-medium leading-snug">{feature.title}</p>
+    feature.title
   );
   return (
-    <div>
-      {title}
-      <div className="mt-2">
-        <FeatureMeta feature={feature} showStatus={false} />
+    <div className={cn(dragging && "rounded-[20px] bg-card p-4 shadow-lift motion-safe:-rotate-2")}>
+      <div className="flex items-center gap-1">
+        {leading}
+        <Badge tone={feature.priority} className="ml-auto h-6 px-2 text-[11px]">
+          {featurePriorityLabel[feature.priority]}
+        </Badge>
+        {trailing}
+      </div>
+      <h3 className="mt-2 font-display text-[18px] leading-[1.15] font-bold">{title}</h3>
+      <div className="mt-3 flex items-center justify-end text-[13px] text-ink-3">
+        {feature.assigneeName ? <Avatar name={feature.assigneeName} size={28} /> : <span>Unassigned</span>}
       </div>
     </div>
   );
@@ -277,119 +312,42 @@ function MoveMenu({
   columns: RoadmapColumn[];
   onMove: (featureId: string, status: FeatureStatus, index: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
-  const menuId = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const index = column.features.findIndex((item) => item.id === feature.id);
+  const mates = column.features.filter((item) => laneOf(item) === laneOf(feature));
+  const at = mates.findIndex((item) => item.id === feature.id);
 
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(event: PointerEvent) {
-      const target = event.target as Node;
-      if (root.current?.contains(target) || menu.current?.contains(target)) return;
-      setOpen(false);
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  function toggle() {
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    const rect = root.current?.getBoundingClientRect();
-    if (!rect) return;
-    const height = 280;
-    const width = 192;
-    const below = rect.bottom + 6;
-    const top = below + height > window.innerHeight ? Math.max(8, rect.top - height - 6) : below;
-    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-    setPlace({ top, left });
-    setOpen(true);
-  }
-
-  function choose(status: FeatureStatus, nextIndex: number) {
-    setOpen(false);
-    onMove(feature.id, status, nextIndex);
+  function step(direction: -1 | 1) {
+    const index = stepIndex(column, feature, direction);
+    if (index === null) return;
+    onMove(feature.id, column.status, index);
   }
 
   return (
-    <div ref={root}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-8 px-2"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={toggle}
-      >
-        Move
-      </Button>
-      {open && place
-        ? createPortal(
-            <div
-              ref={menu}
-              id={menuId}
-              role="menu"
-              aria-label={`Move ${feature.title}`}
-              style={{ top: place.top, left: place.left }}
-              className="fixed z-30 w-48 rounded-md border border-border bg-card p-1 shadow-sm"
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" className="size-11 shrink-0 px-0" aria-label={`Move ${feature.title}`}>
+          <DotsIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <p className="px-3 py-1 text-[13px] font-semibold text-ink-3">Move to</p>
+        <DropdownMenuItem disabled={at <= 0} onSelect={() => step(-1)}>
+          Up in {featureStatusLabel[column.status]}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={at < 0 || at >= mates.length - 1} onSelect={() => step(1)}>
+          Down in {featureStatusLabel[column.status]}
+        </DropdownMenuItem>
+        {featureStatuses
+          .filter((status) => status !== column.status)
+          .map((status) => (
+            <DropdownMenuItem
+              key={status}
+              onSelect={() => onMove(feature.id, status, endIndex(columns, status, feature.id))}
             >
-              <MenuItem disabled={index <= 0} onClick={() => choose(column.status, index - 1)}>
-                Up in {featureStatusLabel[column.status]}
-              </MenuItem>
-              <MenuItem disabled={index < 0 || index >= column.features.length - 1} onClick={() => choose(column.status, index + 1)}>
-                Down in {featureStatusLabel[column.status]}
-              </MenuItem>
-              {featureStatuses
-                .filter((status) => status !== column.status)
-                .map((status) => (
-                  <MenuItem
-                    key={status}
-                    onClick={() => choose(status, columns.find((item) => item.status === status)?.features.length ?? 0)}
-                  >
-                    To {featureStatusLabel[status]}
-                  </MenuItem>
-                ))}
-            </div>,
-            document.body,
-          )
-        : null}
-    </div>
-  );
-}
-
-function MenuItem({
-  children,
-  disabled,
-  onClick,
-}: {
-  children: ReactNode;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      onClick={onClick}
-      className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-secondary disabled:opacity-40"
-    >
-      {children}
-    </button>
+              {featureStatusLabel[status]}
+            </DropdownMenuItem>
+          ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -406,17 +364,76 @@ function GripIcon() {
   );
 }
 
+function DotsIcon() {
+  return (
+    <svg className="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="19" cy="12" r="1.6" />
+    </svg>
+  );
+}
+
+function laneOf(feature: Feature) {
+  return feature.release?.id ?? "none";
+}
+
+function releaseLanes(columns: RoadmapColumn[]): Lane[] {
+  const features = columns.flatMap((column) => column.features);
+  const lanes = new Map<string, Lane>();
+  for (const feature of features) {
+    const id = laneOf(feature);
+    if (lanes.has(id)) continue;
+    const release = feature.release;
+    lanes.set(id, {
+      id,
+      title: release ? `${release.version}${release.name ? ` ${release.name}` : ""}` : "Not scheduled",
+      hint: release ? (release.status === "released" ? "Released" : "In progress") : "No release yet",
+      rank: id === "none" ? 2 : release?.status === "released" ? 1 : 0,
+    });
+  }
+  if (lanes.size === 0) {
+    return [{ id: "none", title: "Not scheduled", hint: "No release yet", rank: 2 }];
+  }
+  return [...lanes.values()].sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+}
+
+function endIndex(columns: RoadmapColumn[], status: FeatureStatus, featureId: string) {
+  const dest = columns.find((column) => column.status === status);
+  return dest?.features.filter((item) => item.id !== featureId).length ?? 0;
+}
+
+function stepIndex(column: RoadmapColumn, feature: Feature, direction: -1 | 1) {
+  const mates = column.features.filter((item) => laneOf(item) === laneOf(feature));
+  const at = mates.findIndex((item) => item.id === feature.id);
+  const neighbor = mates[at + direction];
+  if (!neighbor) return null;
+  const without = column.features.filter((item) => item.id !== feature.id);
+  const neighborAt = without.findIndex((item) => item.id === neighbor.id);
+  if (neighborAt < 0) return null;
+  return direction < 0 ? neighborAt : neighborAt + 1;
+}
+
+// shortcut: drag cannot move a card onto another release, upgrade when the move API accepts a release id
 function destination(columns: RoadmapColumn[], featureId: string, overId: string) {
   const from = columns.find((column) => column.features.some((feature) => feature.id === featureId));
-  if (!from) return null;
-  if ((featureStatuses as readonly string[]).includes(overId)) {
-    const status = overId as FeatureStatus;
-    const dest = columns.find((column) => column.status === status);
-    if (!dest) return null;
-    return { status, index: dest.features.filter((feature) => feature.id !== featureId).length };
+  const feature = from?.features.find((item) => item.id === featureId);
+  if (!from || !feature) return null;
+  const lane = laneOf(feature);
+
+  if (overId.startsWith("lane:")) {
+    const rest = overId.slice("lane:".length);
+    const split = rest.lastIndexOf(":");
+    if (rest.slice(0, split) !== lane) return null;
+    const status = rest.slice(split + 1);
+    if (!(featureStatuses as readonly string[]).includes(status)) return null;
+    return { status: status as FeatureStatus, index: endIndex(columns, status as FeatureStatus, featureId) };
   }
-  const to = columns.find((column) => column.features.some((feature) => feature.id === overId));
-  if (!to) return null;
-  const index = to.features.findIndex((feature) => feature.id === overId);
-  return { status: to.status, index: index < 0 ? to.features.length : index };
+
+  const to = columns.find((column) => column.features.some((item) => item.id === overId));
+  const target = to?.features.find((item) => item.id === overId);
+  if (!to || !target || laneOf(target) !== lane) return null;
+  const without = to.features.filter((item) => item.id !== featureId);
+  const index = without.findIndex((item) => item.id === overId);
+  return { status: to.status, index: index < 0 ? without.length : index };
 }

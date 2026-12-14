@@ -7,6 +7,7 @@ import { PageTitle } from "@/components/page-title";
 import { ProjectTabs } from "@/components/project-tabs";
 import { DangerMenu } from "@/components/ui/alert-dialog";
 import { PublishDialog } from "@/components/release-form";
+import { queueReleasePublish } from "@/components/release-publish-queue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -68,9 +69,10 @@ export default function ReleasePage() {
     try {
       const body = await api<Detail>(`/api/projects/${params.id}/releases/${params.releaseId}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: "released" }),
+        body: JSON.stringify({ status: "scheduled" }),
       });
       if (body?.release) setDetail(body);
+      queueReleasePublish({ projectId: params.id, releaseId: params.releaseId, label: `${detail.release.version}${detail.release.name ? ` ${detail.release.name}` : ""}` });
       setPublishOpen(false);
     } catch (caught) {
       setPublishOpen(false);

@@ -11,6 +11,8 @@ import { api } from "@/lib/api";
 import { featureStatusLabel, type FeatureStatus } from "@/lib/features";
 import { releaseStatuses, releaseStatusLabel, type ReleaseStatus } from "@/lib/releases";
 import { ticketTypeLabel, type TicketType } from "@/lib/tickets";
+import { queueReleasePublish } from "@/components/release-publish-queue";
+import type { Release } from "@/lib/releases";
 
 const selectClass = "h-12 w-full rounded-md border border-input bg-card px-4 text-base";
 
@@ -51,7 +53,7 @@ export function ReleaseForm({
   tickets: CatalogTicket[];
   submitLabel: string;
   shared?: boolean | null;
-  onSubmit: (values: ReleaseFormValues) => Promise<void>;
+  onSubmit: (values: ReleaseFormValues) => Promise<Release | { release: Release } | void>;
 }) {
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [featureIds, setFeatureIds] = useState<string[]>(initial?.featureIds ?? []);
@@ -107,7 +109,11 @@ export function ReleaseForm({
     setPending(true);
     setError(null);
     try {
-      await onSubmit(values);
+      const result = await onSubmit(values.status === "released" ? { ...values, status: "scheduled" } : values);
+      if (values.status === "released") {
+        const release = result && "release" in result ? result.release : result;
+        if (release && "id" in release) queueReleasePublish({ projectId, releaseId: release.id, label: `${release.version}${release.name ? ` ${release.name}` : ""}` });
+      }
     } catch (caught) {
       setPublishing(null);
       setError(caught instanceof Error ? caught.message : "Could not save the release.");
@@ -307,7 +313,7 @@ export function PublishDialog({
       <AlertDialogContent>
         <AlertDialogTitle>Publish {label}?</AlertDialogTitle>
         <AlertDialogDescription>
-          {featureLine} {who} This sends now and cannot be undone.
+          {featureLine} {who} Publication waits 60 seconds before notifications go out. You can undo during that window.
         </AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Keep editing</AlertDialogCancel>
@@ -319,7 +325,7 @@ export function PublishDialog({
               onPublish();
             }}
           >
-            {pending ? "Publishing…" : `Publish ${version || "release"}`}
+            {pending ? "Scheduling…" : `Schedule ${version || "release"}`}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -77,6 +77,7 @@ export default function RoadmapPage() {
                     </Link>
                     <span className="text-muted-foreground">
                       {featureStatusLabel[feature.status]}
+                      {feature.release ? ` · ${feature.release.version}` : ""}
                       {feature.assigneeName ? ` · ${feature.assigneeName}` : ""}
                     </span>
                   </li>

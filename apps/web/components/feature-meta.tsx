@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import {
   featurePriorityLabel,
@@ -19,6 +20,16 @@ export function FeatureMeta({ feature, showStatus = true }: { feature: Feature; 
         </span>
       ) : null}
       <span>{feature.assigneeName ?? "Unassigned"}</span>
+      {feature.release ? (
+        <Link
+          href={`/projects/${feature.projectId}/releases/${feature.release.id}`}
+          className="font-medium text-foreground hover:text-primary"
+        >
+          {feature.release.status === "released" && showStatus
+            ? `Shipped in ${feature.release.version}`
+            : feature.release.version}
+        </Link>
+      ) : null}
     </div>
   );
 }

@@ -17,6 +17,7 @@ import type { ObjectStore } from "./storage";
 import { registerBoard } from "./board";
 import { createNotifier } from "./notify";
 import { registerNotifications } from "./notifications";
+import { registerReleases } from "./releases";
 import { registerTickets, ticketFileVisible } from "./tickets";
 import { registerTracker } from "./tracker";
 import { sendWebPush, usableVapid, type PushRequest, type VapidKeys } from "./web-push";
@@ -296,6 +297,7 @@ export function createApp(options: AppOptions) {
   registerBoard(app, options.db, notifier);
   registerTickets(app, options.db, options.store, guard, notifier);
   registerNotifications(app, options.db, guard, vapid);
+  registerReleases(app, options.db, guard, notifier);
 
   return app;
 }

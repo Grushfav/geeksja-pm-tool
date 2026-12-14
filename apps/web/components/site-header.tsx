@@ -38,6 +38,11 @@ export function SiteHeader() {
                   <Link href="/roadmap">Roadmap</Link>
                 </Button>
               ) : null}
+              {canWrite(role) ? (
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/releases">Releases</Link>
+                </Button>
+              ) : null}
               <NotificationBell />
               <span className="hidden text-muted-foreground sm:inline">
                 {data.user.name}

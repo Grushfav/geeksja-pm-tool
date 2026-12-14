@@ -17,6 +17,8 @@ const preferenceFields = [
   "commentsPush",
   "ticketsInApp",
   "ticketsPush",
+  "releasesInApp",
+  "releasesPush",
 ] as const;
 
 const preferenceSchema = z
@@ -29,6 +31,8 @@ const preferenceSchema = z
     commentsPush: z.boolean().optional(),
     ticketsInApp: z.boolean().optional(),
     ticketsPush: z.boolean().optional(),
+    releasesInApp: z.boolean().optional(),
+    releasesPush: z.boolean().optional(),
   })
   .refine((value) => preferenceFields.some((field) => value[field] !== undefined), {
     message: "Provide a preference to update.",
@@ -55,6 +59,8 @@ const defaults = {
   commentsPush: true,
   ticketsInApp: true,
   ticketsPush: true,
+  releasesInApp: true,
+  releasesPush: true,
 };
 
 export function registerNotifications(
@@ -231,6 +237,8 @@ async function loadPreferences(db: Database, userId: string) {
     commentsPush: row.commentsPush,
     ticketsInApp: row.ticketsInApp,
     ticketsPush: row.ticketsPush,
+    releasesInApp: row.releasesInApp,
+    releasesPush: row.releasesPush,
   };
 }
 

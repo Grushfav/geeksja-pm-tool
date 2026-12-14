@@ -17,6 +17,7 @@ const badgeVariants = cva("inline-flex items-center rounded-full px-2.5 py-0.5 t
       testing: "bg-gold-soft text-gold",
       ready: "bg-primary/12 text-primary",
       released: "bg-secondary text-muted-foreground",
+      scheduled: "bg-gold-soft text-gold",
       low: "bg-secondary text-muted-foreground",
       medium: "bg-secondary text-secondary-foreground",
       high: "bg-gold-soft text-gold",

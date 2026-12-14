@@ -22,7 +22,7 @@ export function registerBoard(app: Hono<Authed>, db: Database, notifier: Notifie
     if (!visible) return c.json({ error: "Project not found." }, 404);
     return c.json({
       project: { id: visible.project.id, name: visible.project.name, visibility: visible.project.visibility },
-      columns: await loadBoard(db, visible.project.id),
+      columns: await loadBoard(db, visible.project.id, c.get("role")),
     });
   });
 
@@ -55,7 +55,7 @@ export function registerBoard(app: Hono<Authed>, db: Database, notifier: Notifie
     }
     return c.json({
       project: { id: visible.project.id, name: visible.project.name, visibility: visible.project.visibility },
-      columns: await loadBoard(db, visible.project.id),
+      columns: await loadBoard(db, visible.project.id, c.get("role")),
     });
   });
 }

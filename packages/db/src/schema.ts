@@ -6,6 +6,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -40,6 +41,7 @@ export const ticketStatus = pgEnum("ticket_status", [
 ]);
 export const ticketType = pgEnum("ticket_type", ["bug", "feature_request", "question"]);
 export const ticketPriority = pgEnum("ticket_priority", ["low", "medium", "high", "urgent"]);
+export const releaseStatus = pgEnum("release_status", ["draft", "scheduled", "released"]);
 
 export const userRoles = ["admin", "member", "client"] as const;
 export type UserRole = (typeof userRoles)[number];
@@ -257,7 +259,66 @@ export const comments = pgTable(
   ],
 );
 
-export const notificationCategories = ["features", "updates", "comments", "tickets"] as const;
+export const releases = pgTable(
+  "releases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    version: text("version").notNull(),
+    name: text("name"),
+    releaseDate: date("release_date", { mode: "string" }),
+    status: releaseStatus("status").notNull().default("draft"),
+    notes: text("notes").notNull().default(""),
+    releasedAt: timestamp("released_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamps.createdAt,
+    updatedAt: timestamps.updatedAt,
+  },
+  (table) => [
+    uniqueIndex("releases_project_version_idx").on(table.projectId, table.version),
+    index("releases_project_id_idx").on(table.projectId),
+    index("releases_project_status_idx").on(table.projectId, table.status),
+    index("releases_released_at_idx").on(table.releasedAt),
+  ],
+);
+
+export const releaseFeatures = pgTable(
+  "release_features",
+  {
+    releaseId: uuid("release_id")
+      .notNull()
+      .references(() => releases.id, { onDelete: "cascade" }),
+    featureId: uuid("feature_id")
+      .notNull()
+      .references(() => features.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.releaseId, table.featureId] }),
+    index("release_features_feature_id_idx").on(table.featureId),
+  ],
+);
+
+export const releaseTickets = pgTable(
+  "release_tickets",
+  {
+    releaseId: uuid("release_id")
+      .notNull()
+      .references(() => releases.id, { onDelete: "cascade" }),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.releaseId, table.ticketId] }),
+    index("release_tickets_ticket_id_idx").on(table.ticketId),
+  ],
+);
+
+export const notificationCategories = ["features", "updates", "comments", "tickets", "releases"] as const;
 export type NotificationCategory = (typeof notificationCategories)[number];
 
 export const notifications = pgTable(
@@ -293,6 +354,8 @@ export const notificationPreferences = pgTable("notification_preferences", {
   commentsPush: boolean("comments_push").notNull().default(true),
   ticketsInApp: boolean("tickets_in_app").notNull().default(true),
   ticketsPush: boolean("tickets_push").notNull().default(true),
+  releasesInApp: boolean("releases_in_app").notNull().default(true),
+  releasesPush: boolean("releases_push").notNull().default(true),
   updatedAt: timestamps.updatedAt,
 });
 
@@ -362,6 +425,7 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   owner: one(users, { fields: [projects.ownerId], references: [users.id] }),
   features: many(features),
   tickets: many(tickets),
+  releases: many(releases),
   attachments: many(attachments),
 }));
 
@@ -370,6 +434,7 @@ export const featuresRelations = relations(features, ({ one, many }) => ({
   assignee: one(users, { fields: [features.assigneeId], references: [users.id] }),
   updates: many(featureUpdates),
   comments: many(comments),
+  releaseLinks: many(releaseFeatures),
 }));
 
 export const featureUpdatesRelations = relations(featureUpdates, ({ one, many }) => ({
@@ -384,6 +449,24 @@ export const ticketsRelations = relations(tickets, ({ one, many }) => ({
   feature: one(features, { fields: [tickets.featureId], references: [features.id] }),
   messages: many(ticketMessages),
   attachments: many(attachments),
+  releaseLinks: many(releaseTickets),
+}));
+
+export const releasesRelations = relations(releases, ({ one, many }) => ({
+  project: one(projects, { fields: [releases.projectId], references: [projects.id] }),
+  author: one(users, { fields: [releases.authorId], references: [users.id] }),
+  features: many(releaseFeatures),
+  tickets: many(releaseTickets),
+}));
+
+export const releaseFeaturesRelations = relations(releaseFeatures, ({ one }) => ({
+  release: one(releases, { fields: [releaseFeatures.releaseId], references: [releases.id] }),
+  feature: one(features, { fields: [releaseFeatures.featureId], references: [features.id] }),
+}));
+
+export const releaseTicketsRelations = relations(releaseTickets, ({ one }) => ({
+  release: one(releases, { fields: [releaseTickets.releaseId], references: [releases.id] }),
+  ticket: one(tickets, { fields: [releaseTickets.ticketId], references: [tickets.id] }),
 }));
 
 export const ticketMessagesRelations = relations(ticketMessages, ({ one }) => ({

@@ -6,6 +6,7 @@ import {
   users,
   type featurePriority,
   type featureStatus,
+  type UserRole,
 } from "@geeksja/db";
 import { and, asc, desc, eq, inArray, or, type SQL } from "drizzle-orm";
 import type { Context, Hono, MiddlewareHandler } from "hono";
@@ -14,6 +15,7 @@ import { z } from "zod";
 import { blankToNull, findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
 import type { Database } from "./db";
 import type { Notifier } from "./notify";
+import { releasesForFeatures, type FeatureReleaseRef } from "./releases";
 import { canWriteProjects } from "./roles";
 
 type FeatureStatus = (typeof featureStatus.enumValues)[number];
@@ -88,7 +90,7 @@ export function registerTracker(
     }
     const projectRows = await db.select().from(projects).orderBy(desc(projects.updatedAt)).limit(100);
     const ids = projectRows.map((project) => project.id);
-    const featureRows = ids.length === 0 ? [] : await loadFeatures(db, inArray(features.projectId, ids));
+    const featureRows = ids.length === 0 ? [] : await loadFeatures(db, inArray(features.projectId, ids), c.get("role"));
     const byProject = new Map<string, FeatureDto[]>();
     for (const feature of featureRows) {
       const list = byProject.get(feature.projectId) ?? [];
@@ -116,7 +118,7 @@ export function registerTracker(
   app.get("/api/projects/:projectId/roadmap", async (c) => {
     const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
-    const list = (await loadFeatures(db, eq(features.projectId, visible.project.id))).sort(compareFeatures);
+    const list = (await loadFeatures(db, eq(features.projectId, visible.project.id), c.get("role"))).sort(compareFeatures);
     return c.json({
       project: { id: visible.project.id, name: visible.project.name, visibility: visible.project.visibility },
       columns: featureStatuses.map((status) => ({
@@ -144,7 +146,7 @@ export function registerTracker(
     const where = status
       ? and(eq(features.projectId, visible.project.id), eq(features.status, status))
       : eq(features.projectId, visible.project.id);
-    const list = (await loadFeatures(db, where)).sort(compareFeatures);
+    const list = (await loadFeatures(db, where, c.get("role"))).sort(compareFeatures);
     return c.json({ features: list });
   });
 
@@ -197,8 +199,9 @@ export function registerTracker(
     if (!loaded) return c.json({ error: "Feature not found." }, 404);
     const updates = await loadFeatureUpdates(db, loaded.feature.id);
     const thread = await loadComments(db, loaded.feature.id, updates.map((update) => update.id));
+    const release = await releaseRef(db, loaded.feature.id, c.get("role"));
     return c.json({
-      feature: loaded.dto,
+      feature: { ...loaded.dto, release },
       updates: updates.map((update) => ({ ...update, comments: thread.byUpdate.get(update.id) ?? [] })),
       comments: thread.featureComments,
     });
@@ -251,7 +254,8 @@ export function registerTracker(
       });
     }
     const name = await assigneeName(db, updated.assigneeId);
-    return c.json({ feature: serializeFeature(updated, name) });
+    const release = await releaseRef(db, updated.id, c.get("role"));
+    return c.json({ feature: serializeFeature(updated, name, release) });
   });
 
   app.delete("/api/projects/:projectId/features/:featureId", async (c) => {
@@ -399,7 +403,11 @@ export function registerTracker(
 
 type FeatureDto = ReturnType<typeof serializeFeature>;
 
-function serializeFeature(feature: typeof features.$inferSelect, assigneeName: string | null) {
+function serializeFeature(
+  feature: typeof features.$inferSelect,
+  assigneeName: string | null,
+  release: FeatureReleaseRef | null = null,
+) {
   return {
     id: feature.id,
     projectId: feature.projectId,
@@ -411,6 +419,7 @@ function serializeFeature(feature: typeof features.$inferSelect, assigneeName: s
     assigneeId: feature.assigneeId,
     assigneeName,
     position: feature.position,
+    release,
     createdAt: feature.createdAt.toISOString(),
     updatedAt: feature.updatedAt.toISOString(),
   };
@@ -487,8 +496,8 @@ async function nextPosition(db: Database, projectId: string, status: FeatureStat
   return (rows[0]?.position ?? -1) + 1;
 }
 
-export async function loadBoard(db: Database, projectId: string) {
-  const list = await loadFeatures(db, eq(features.projectId, projectId));
+export async function loadBoard(db: Database, projectId: string, role: UserRole) {
+  const list = await loadFeatures(db, eq(features.projectId, projectId), role);
   return featureStatuses.map((status) => ({
     status,
     features: list.filter((feature) => feature.status === status).sort(compareBoard),
@@ -533,7 +542,7 @@ async function touchProject(db: Database, projectId: string) {
   await db.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, projectId));
 }
 
-async function loadFeatures(db: Database, where: SQL | undefined) {
+async function loadFeatures(db: Database, where: SQL | undefined, role: UserRole) {
   const rows = await db
     .select({ feature: features, assigneeName: assigneeUser.name })
     .from(features)
@@ -541,7 +550,17 @@ async function loadFeatures(db: Database, where: SQL | undefined) {
     .where(where)
     .orderBy(desc(features.updatedAt))
     .limit(500);
-  return rows.map((row) => serializeFeature(row.feature, row.assigneeName));
+  const refs = await releasesForFeatures(
+    db,
+    rows.map((row) => row.feature.id),
+    role,
+  );
+  return rows.map((row) => serializeFeature(row.feature, row.assigneeName, refs.get(row.feature.id) ?? null));
+}
+
+async function releaseRef(db: Database, featureId: string, role: UserRole) {
+  const refs = await releasesForFeatures(db, [featureId], role);
+  return refs.get(featureId) ?? null;
 }
 
 async function loadFeature(db: Database, projectId: string, featureId: string, role: SessionVariables["role"]) {

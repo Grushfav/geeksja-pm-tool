@@ -9,7 +9,7 @@ export default function HomePage() {
           See what GeeksJA is building.
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-          Projects, a board, tickets, and a bell when something changes. Release notes come next.
+          Projects, a board, tickets, a bell when something changes, and the notes for each release.
         </p>
         <div className="mt-8">
           <HomeActions />
@@ -35,7 +35,10 @@ export default function HomePage() {
           <span className="font-medium">Tickets.</span> A bug, a question, or a request, with a thread back to the team.
         </li>
         <li>
-          <span className="font-medium">Notifications.</span> A bell for status, updates, comments, and tickets you should see.
+          <span className="font-medium">Notifications.</span> A bell for status, updates, comments, tickets, and published releases.
+        </li>
+        <li>
+          <span className="font-medium">Releases.</span> A version, the notes, and the features that shipped in it.
         </li>
       </ul>
     </div>

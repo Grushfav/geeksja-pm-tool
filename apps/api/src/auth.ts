@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { eq } from "drizzle-orm";
 import type { Database } from "./db";
+import { resetEmail, verificationEmail, type EmailMessage } from "./email";
 import { normalizeRole, roleForSignup } from "./roles";
 
 export function createAuth(options: {
@@ -10,6 +11,7 @@ export function createAuth(options: {
   secret: string;
   appUrl: string;
   adminEmails: string[];
+  sendEmail: (message: EmailMessage) => Promise<void>;
 }) {
   const secure = options.appUrl.startsWith("https://");
   return betterAuth({
@@ -19,8 +21,19 @@ export function createAuth(options: {
     trustedOrigins: trustedOrigins(options.appUrl),
     emailAndPassword: {
       enabled: true,
+      disableSignUp: true,
       minPasswordLength: 8,
       autoSignIn: true,
+      sendResetPassword: async ({ user, token }) => {
+        const link = new URL("/reset-password", options.appUrl);
+        link.searchParams.set("token", token);
+        await options.sendEmail(resetEmail({ to: user.email, name: user.name, link: link.toString() }));
+      },
+    },
+    emailVerification: {
+      sendVerificationEmail: async ({ user, url }) => {
+        await options.sendEmail(verificationEmail({ to: user.email, name: user.name, link: url }));
+      },
     },
     user: {
       additionalFields: {
@@ -28,7 +41,7 @@ export function createAuth(options: {
           type: "string",
           required: false,
           defaultValue: "client",
-          input: true,
+          input: false,
         },
       },
     },
@@ -36,11 +49,12 @@ export function createAuth(options: {
       user: {
         create: {
           before: async (user) => {
-            const email = String(user.email ?? "");
+            const email = String(user.email ?? "").trim().toLowerCase();
             return {
               data: {
                 ...user,
-                role: roleForSignup(email, user.role, options.adminEmails),
+                email,
+                role: roleForSignup(email, options.adminEmails),
               },
             };
           },

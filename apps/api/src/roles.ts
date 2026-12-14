@@ -12,8 +12,8 @@ export function canWriteProjects(role: UserRole) {
   return role === "admin" || role === "member";
 }
 
-export function roleForSignup(email: string, requested: unknown, adminEmails: string[]): UserRole {
+/** Public sign-up never chooses a role. Listed admin emails become admin; everyone else is a client. */
+export function roleForSignup(email: string, adminEmails: string[]): UserRole {
   if (adminEmails.includes(email.trim().toLowerCase())) return "admin";
-  if (requested === "member") return "member";
   return "client";
 }

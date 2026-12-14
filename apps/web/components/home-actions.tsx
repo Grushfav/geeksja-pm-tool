@@ -19,9 +19,6 @@ export function HomeActions() {
       <Button asChild size="lg">
         <Link href="/login">Sign in</Link>
       </Button>
-      <Button asChild size="lg" variant="outline">
-        <Link href="/register">Create an account</Link>
-      </Button>
     </div>
   );
 }

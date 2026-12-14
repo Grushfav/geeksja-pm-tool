@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { AuthSplit } from "@/components/auth-split";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,34 +35,51 @@ function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 grid max-w-sm gap-4">
-      <div className="grid gap-2">
+    <form onSubmit={onSubmit} className="mt-8 space-y-4">
+      <div>
         <Label htmlFor="email">Email</Label>
-        <Input id="email" name="email" type="email" autoComplete="email" required />
+        <Input id="email" name="email" type="email" autoComplete="email" required className="mt-1.5 rounded-2xl" />
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor="password">Password</Label>
-        <Input id="password" name="password" type="password" autoComplete="current-password" required minLength={8} />
+      <div>
+        <div className="flex items-center">
+          <Label htmlFor="password">Password</Label>
+          <Link href="/forgot-password" className="ml-auto text-[14px] font-semibold text-link underline underline-offset-4">
+            Forgot password?
+          </Link>
+        </div>
+        <Input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          minLength={8}
+          className="mt-1.5 rounded-2xl"
+        />
       </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <Button type="submit" disabled={pending}>
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <Button type="submit" size="48" className="w-full" disabled={pending}>
         {pending ? "Signing in…" : "Sign in"}
       </Button>
-      <p className="text-sm text-muted-foreground">
-        New here? <Link href="/register" className="text-primary underline-offset-4 hover:underline">Create an account</Link>
-      </p>
     </form>
   );
 }
 
 export default function LoginPage() {
   return (
-    <div>
-      <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Sign in</h1>
-      <p className="mt-2 max-w-md text-muted-foreground">Use the email and password for your GeeksJA hub account.</p>
+    <AuthSplit>
+      <h1 className="font-display text-[40px] leading-none font-extrabold lg:text-[48px]">Welcome back</h1>
+      <p className="mt-2 text-[16px] text-muted-foreground">Sign in to see your projects.</p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted-foreground">Loading the form…</p>}>
         <LoginForm />
       </Suspense>
-    </div>
+      <p className="mt-8 text-[15px] text-muted-foreground">
+        New to Project Hub? Accounts are by invite. Ask your GeeksJA contact to send you one.
+      </p>
+    </AuthSplit>
   );
 }

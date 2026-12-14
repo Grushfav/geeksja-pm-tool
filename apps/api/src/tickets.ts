@@ -1,9 +1,9 @@
-import { attachments, features, projects, ticketMessages, tickets, users } from "@geeksja/db";
+import { attachments, features, projectMembers, projects, ticketMessages, tickets, users } from "@geeksja/db";
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, desc, eq, isNull, type SQL } from "drizzle-orm";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
+import { clientIsMember, findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
 import type { Database } from "./db";
 import type { Notifier } from "./notify";
 import { canWriteProjects } from "./roles";
@@ -78,7 +78,7 @@ export function registerTickets(
   });
 
   app.get("/api/projects/:projectId/tickets", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     const filters = readFilters(c);
     if (filters instanceof Response) return filters;
@@ -93,7 +93,7 @@ export function registerTickets(
   });
 
   app.post("/api/projects/:projectId/tickets", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     const body = await readJson(c.req.raw);
     if (body instanceof Response) return body;
@@ -349,7 +349,7 @@ export function clientCanMove(from: TicketStatus, to: TicketStatus) {
 
 export async function ticketFileVisible(db: Database, ticketId: string, role: Role, userId: string) {
   const rows = await db
-    .select({ authorId: tickets.authorId, visibility: projects.visibility })
+    .select({ authorId: tickets.authorId, visibility: projects.visibility, projectId: projects.id })
     .from(tickets)
     .innerJoin(projects, eq(tickets.projectId, projects.id))
     .where(eq(tickets.id, ticketId))
@@ -357,6 +357,7 @@ export async function ticketFileVisible(db: Database, ticketId: string, role: Ro
   const row = rows[0];
   if (!row) return false;
   if (role === "client" && (row.visibility !== "shared" || row.authorId !== userId)) return false;
+  if (role === "client" && !(await clientIsMember(db, row.projectId, userId))) return false;
   return true;
 }
 
@@ -397,7 +398,10 @@ async function listTickets(db: Database, role: Role, userId: string, filters: Fi
   const conditions: SQL[] = [];
   if (filters.projectId) conditions.push(eq(tickets.projectId, filters.projectId));
   if (filters.mine || role === "client") conditions.push(eq(tickets.authorId, userId));
-  if (role === "client") conditions.push(eq(projects.visibility, "shared"));
+  if (role === "client") {
+    conditions.push(eq(projects.visibility, "shared"));
+    conditions.push(eq(projectMembers.userId, userId));
+  }
   if (filters.status) conditions.push(eq(tickets.status, filters.status));
   if (filters.priority) conditions.push(eq(tickets.priority, filters.priority));
   if (filters.assigneeId === null) conditions.push(isNull(tickets.assigneeId));
@@ -412,6 +416,10 @@ async function listTickets(db: Database, role: Role, userId: string, filters: Fi
     })
     .from(tickets)
     .innerJoin(projects, eq(tickets.projectId, projects.id))
+    .leftJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
+    )
     .innerJoin(authorUser, eq(tickets.authorId, authorUser.id))
     .leftJoin(assigneeUser, eq(tickets.assigneeId, assigneeUser.id))
     .leftJoin(features, eq(tickets.featureId, features.id))
@@ -422,7 +430,7 @@ async function listTickets(db: Database, role: Role, userId: string, filters: Fi
 }
 
 async function loadTicket(db: Database, projectId: string, ticketId: string, role: Role, userId: string) {
-  const visible = await findVisibleProject(db, projectId, role);
+  const visible = await findVisibleProject(db, projectId, role, userId);
   if (!visible || !UUID_RE.test(ticketId)) return null;
   const rows = await db
     .select({

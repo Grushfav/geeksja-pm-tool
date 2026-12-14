@@ -3,8 +3,11 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { InviteDialog, type InviteProject } from "@/components/invite-dialog";
 import { PageTitle } from "@/components/page-title";
+import { ProjectAccess } from "@/components/project-access";
 import { ProjectTabs } from "@/components/project-tabs";
+import { WelcomeTour } from "@/components/welcome-tour";
 import { ConfirmButton } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +35,8 @@ export default function ProjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteProjects, setInviteProjects] = useState<InviteProject[]>([]);
 
   const load = useCallback(async () => {
     const [body, featureBody, updateBody] = await Promise.all([
@@ -88,20 +93,48 @@ export default function ProjectPage() {
       <ProjectTabs projectId={project.id} projectName={project.name} titleAs="h1" />
       <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
         <p className="max-w-2xl text-muted-foreground">{project.summary || "No summary yet."}</p>
-        {canWrite(role) ? (
+        {role === "admin" || canWrite(role) ? (
           <div className="flex gap-2">
-            <Button asChild variant="outline">
-              <Link href={`/projects/${project.id}/edit`}>Edit</Link>
-            </Button>
-            <ConfirmButton
-              label="Delete"
-              title="Delete this project?"
-              description={`Delete ${project.name}? This cannot be undone.`}
-              onConfirm={() => void onDelete()}
-            />
+            {role === "admin" ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  api<{ projects: InviteProject[] }>("/api/projects")
+                    .then((body) => setInviteProjects(body.projects))
+                    .catch(() => setInviteProjects([{ id: project.id, name: project.name }]));
+                  setInviteOpen(true);
+                }}
+              >
+                Invite people
+              </Button>
+            ) : null}
+            {canWrite(role) ? (
+              <>
+                <Button asChild variant="outline">
+                  <Link href={`/projects/${project.id}/edit`}>Edit</Link>
+                </Button>
+                <ConfirmButton
+                  label="Delete"
+                  title="Delete this project?"
+                  description={`Delete ${project.name}? This cannot be undone.`}
+                  onConfirm={() => void onDelete()}
+                />
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>
+      <WelcomeTour enabled={role === "client"} />
+      {role === "admin" ? <ProjectAccess projectId={project.id} shared={project.visibility === "shared"} /> : null}
+      {role === "admin" ? (
+        <InviteDialog
+          open={inviteOpen}
+          projects={inviteProjects}
+          initialProjectId={project.id}
+          onClose={() => setInviteOpen(false)}
+          onSent={() => undefined}
+        />
+      ) : null}
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <Badge tone={project.status}>{statusLabel[project.status]}</Badge>
         <Badge tone={project.visibility}>{visibilityLabel[project.visibility]}</Badge>

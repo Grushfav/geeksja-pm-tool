@@ -43,6 +43,13 @@
       "when": 1797205283397,
       "tag": "0005_high_namorita",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797220826884,
+      "tag": "0006_common_sister_grimm",
+      "breakpoints": true
     }
   ]
 }

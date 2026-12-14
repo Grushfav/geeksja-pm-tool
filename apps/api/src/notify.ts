@@ -4,13 +4,14 @@ import {
   features,
   notificationPreferences,
   notifications,
+  projectMembers,
   projects,
   pushSubscriptions,
   users,
   type NotificationCategory,
   type UserRole,
 } from "@geeksja/db";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db";
 import { normalizeRole } from "./roles";
 import { sendWebPush, type PushRequest, type VapidKeys } from "./web-push";
@@ -148,7 +149,7 @@ async function notifyFeatureStatus(ctx: NotifyContext, event: FeatureEvent) {
   const loaded = await loadFeature(ctx.db, event.featureId);
   if (!loaded) return;
   const recipients = await staffIds(ctx.db);
-  if (loaded.project.visibility === "shared") recipients.push(...(await clientIds(ctx.db)));
+  if (loaded.project.visibility === "shared") recipients.push(...(await clientIds(ctx.db, loaded.project.id)));
   const actor = await personName(ctx.db, event.actorId);
   const label = featureStatusLabel[event.status] ?? event.status;
   await deliver(
@@ -207,7 +208,7 @@ async function notifyFeatureUpdate(ctx: NotifyContext, event: UpdateEvent) {
       .where(inArray(comments.featureUpdateId, updateIds));
     for (const row of updateCommenters) ids.add(row.authorId);
   }
-  const recipients = await allowedIds(ctx.db, [...ids], loaded.project.visibility, false);
+  const recipients = await allowedIds(ctx.db, [...ids], loaded.project.id, loaded.project.visibility, false);
   await deliver(
     ctx,
     event.actorId,
@@ -248,7 +249,7 @@ async function notifyComment(ctx: NotifyContext, event: CommentEvent) {
       .where(eq(comments.featureId, loaded.feature.id));
     for (const comment of thread) ids.add(comment.authorId);
   }
-  const recipients = await allowedIds(ctx.db, [...ids], loaded.project.visibility, false);
+  const recipients = await allowedIds(ctx.db, [...ids], loaded.project.id, loaded.project.visibility, false);
   await deliver(
     ctx,
     event.actorId,
@@ -312,6 +313,7 @@ async function notifyTicketStatus(ctx: NotifyContext, event: TicketStatusEvent) 
   const recipients = await allowedIds(
     ctx.db,
     [event.authorId, event.assigneeId].filter((id): id is string => Boolean(id)),
+    project.id,
     project.visibility,
     false,
   );
@@ -337,6 +339,7 @@ async function notifyTicketMessage(ctx: NotifyContext, event: TicketMessageEvent
   const recipients = await allowedIds(
     ctx.db,
     [event.authorId, event.assigneeId].filter((id): id is string => Boolean(id)),
+    project.id,
     project.visibility,
     event.internal,
   );
@@ -358,7 +361,7 @@ async function notifyReleasePublished(ctx: NotifyContext, event: ReleaseEvent) {
   const project = await loadProject(ctx.db, event.projectId);
   if (!project) return;
   const recipients = await staffIds(ctx.db);
-  if (project.visibility === "shared") recipients.push(...(await clientIds(ctx.db)));
+  if (project.visibility === "shared") recipients.push(...(await clientIds(ctx.db, project.id)));
   const actor = await personName(ctx.db, event.actorId);
   const label = event.name ? `${event.version} ${event.name}` : event.version;
   await deliver(
@@ -464,15 +467,38 @@ async function staffIds(db: Database) {
   return rows.map((row) => row.id);
 }
 
-async function clientIds(db: Database) {
-  const rows = await db.select({ id: users.id }).from(users).where(eq(users.role, "client"));
+async function clientIds(db: Database, projectId: string) {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(projectMembers, and(eq(projectMembers.userId, users.id), eq(projectMembers.projectId, projectId)))
+    .where(eq(users.role, "client"));
   return rows.map((row) => row.id);
 }
 
-async function allowedIds(db: Database, ids: string[], visibility: Visibility, internalNote: boolean) {
+async function allowedIds(
+  db: Database,
+  ids: string[],
+  projectId: string,
+  visibility: Visibility,
+  internalNote: boolean,
+) {
   const people = await loadPeople(db, ids);
+  const unique = [...people.keys()];
+  const memberRows =
+    unique.length === 0
+      ? []
+      : await db
+          .select({ userId: projectMembers.userId })
+          .from(projectMembers)
+          .where(and(eq(projectMembers.projectId, projectId), inArray(projectMembers.userId, unique)));
+  const members = new Set(memberRows.map((row) => row.userId));
   return [...people.values()]
-    .filter((member) => clientMayReceive(member.role, visibility, internalNote))
+    .filter((member) => {
+      if (!clientMayReceive(member.role, visibility, internalNote)) return false;
+      if (member.role === "client" && !members.has(member.id)) return false;
+      return true;
+    })
     .map((member) => member.id);
 }
 

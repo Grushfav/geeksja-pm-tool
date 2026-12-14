@@ -9,3 +9,9 @@ ADMIN_EMAILS=
 # VAPID_PUBLIC_KEY=
 # VAPID_PRIVATE_KEY=
 # VAPID_SUBJECT=mailto:you@example.com
+
+# Email gateway. EMAIL_API_KEY is a secret. Leave it unset locally to log mail instead of sending.
+EMAIL_API_URL=https://email-api-gateway.grushfav.workers.dev
+EMAIL_FROM=gavin@geeksja.com
+EMAIL_FROM_NAME=GeeksJA Hub
+# EMAIL_API_KEY=

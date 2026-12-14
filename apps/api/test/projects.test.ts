@@ -7,19 +7,22 @@ import { createApp } from "../src/app";
 import type { Database } from "../src/db";
 import { migrationsFolder } from "../src/paths";
 import { createMemoryBucket } from "../src/storage";
+import { grantAccess, openSession } from "./account";
 
 const appUrl = "http://localhost";
 const secret = "test-secret-test-secret-test-secret";
 
 let app: ReturnType<typeof createApp>;
 let client: PGlite;
+let database: Database;
 
 beforeAll(async () => {
   client = new PGlite();
   const db = drizzle(client, { schema });
+  database = db as unknown as Database;
   await migrate(db, { migrationsFolder });
   app = createApp({
-    db: db as unknown as Database,
+    db: database,
     store: createMemoryBucket(),
     appUrl,
     secret,
@@ -31,23 +34,9 @@ afterAll(async () => {
   await client.close();
 });
 
-function cookieHeader(response: Response) {
-  const cookies =
-    typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
-  return cookies.map((cookie) => cookie.split(";")[0]).join("; ");
-}
-
 async function signUp(email: string, role: "member" | "client" | "admin", name = "Test User") {
-  const response = await app.request("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: appUrl },
-    body: JSON.stringify({ email, password: "password123", name, role }),
-  });
-  const body = (await response.json()) as { user?: { role?: string }; message?: string };
-  expect(response.status, JSON.stringify(body)).toBe(200);
-  const cookie = cookieHeader(response);
-  expect(cookie).toContain("session_token");
-  return { cookie, user: body.user };
+  const session = await openSession(app, database, email, role, name, ["owner@geeksja.com"]);
+  return { cookie: session.cookie, user: session.user };
 }
 
 describe("project access", () => {
@@ -137,6 +126,13 @@ describe("project access", () => {
     const sharedId = ((await shared.json()) as { project: { id: string } }).project.id;
 
     const client = await signUp("client@geeksja.com", "client", "Client");
+    const before = await app.request("/api/projects", { headers: { cookie: client.cookie } });
+    const beforeNames = ((await before.json()) as { projects: Array<{ name: string }> }).projects.map((project) => project.name);
+    expect(beforeNames).not.toContain("Shared roadmap");
+    expect(beforeNames).not.toContain("Internal only");
+
+    await grantAccess(database, sharedId, client.user.id ?? "", member.user?.id ?? "");
+    await grantAccess(database, internalId, client.user.id ?? "", member.user?.id ?? "");
     const list = await app.request("/api/projects", { headers: { cookie: client.cookie } });
     const names = ((await list.json()) as { projects: Array<{ name: string }> }).projects.map((project) => project.name);
     expect(names).toContain("Shared roadmap");
@@ -171,7 +167,7 @@ describe("project access", () => {
       headers: { "content-type": "application/json", cookie: signed.cookie, origin: appUrl },
       body: JSON.stringify({ role: "client" }),
     });
-    expect(update.status).toBe(200);
+    expect(update.status).toBe(400);
 
     const session = await app.request("/api/auth/get-session", {
       headers: { cookie: signed.cookie, origin: appUrl },

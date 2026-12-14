@@ -16,6 +16,10 @@ type Bindings = {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  EMAIL_API_URL?: string;
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string;
+  EMAIL_FROM_NAME?: string;
 };
 
 function connectionString(env: Bindings) {
@@ -92,6 +96,12 @@ export default {
         secret: env.BETTER_AUTH_SECRET,
         adminEmails: adminEmails(env.ADMIN_EMAILS),
         vapid: readVapidConfig(env),
+        email: {
+          apiUrl: env.EMAIL_API_URL || "https://email-api-gateway.grushfav.workers.dev",
+          apiKey: env.EMAIL_API_KEY,
+          from: env.EMAIL_FROM || "gavin@geeksja.com",
+          fromName: env.EMAIL_FROM_NAME || "GeeksJA Hub",
+        },
       });
       return await app.fetch(request);
     } finally {

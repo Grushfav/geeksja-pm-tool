@@ -34,9 +34,9 @@ The browser talks only to the web origin. Session cookies stay first-party.
 | --- | --- |
 | `member` | Create, edit, and delete projects, features, progress updates, and releases. Reorder the board. Open and work tickets, including internal notes. Upload and download files. Comment. |
 | `client` | Read projects marked **Shared with clients**, including their features, updates, files, roadmap, board, and published releases. The board is read only. Open tickets on those projects, reply, close their own, and reopen a resolved one. They see only their own tickets. Comment there. Cannot change features, move cards, post updates, edit releases, or read internal notes. Draft and scheduled releases stay hidden. |
-| `admin` | Same as a member, and can delete any comment or progress update. Granted only when the sign-up email is listed in `ADMIN_EMAILS`. |
+| `admin` | Same as a member, plus invites, client project access, and deleting any comment or progress update. Granted when the email is listed in `ADMIN_EMAILS`. |
 
-Anyone can choose member or client at sign-up. That is enough for a private Phase 1 and should be tightened (invites, or an allow-list) before a public launch. The profile update endpoint cannot change `role`. Passwords are email and password, at least 8 characters. Email verification is off until a mailer exists.
+Accounts are invite-only. Open email/password sign-up is disabled. The only exception is the first admin: if no admin exists yet, an email in `ADMIN_EMAILS` can still sign up, and a requested role is ignored. Accepting an invite creates the account with the invite's role (`client` or `member`) and marks the email verified. A client sees a shared project only when they are in `project_members`. Staff still see every project. The profile update endpoint cannot change `role`. Existing passwords can still sign in at 8 characters. New passwords, from an invite or a reset, need 12 characters, a number, and must not be the email or a common password.
 
 Internal projects are hidden from clients as "not found", including their files, features, board, tickets, and releases.
 
@@ -87,7 +87,11 @@ Copy `.env.example` to `.env` for the node processes. Never commit `.env`, `.dev
 | `VAPID_PUBLIC_KEY` | API Worker secret | Optional. Uncompressed P-256 public key, base64url. With the other two VAPID values, turns on Web Push. |
 | `VAPID_PRIVATE_KEY` | API Worker secret | Optional. 32-byte P-256 private key, base64url. Never commit it. |
 | `VAPID_SUBJECT` | API Worker secret | Optional. `mailto:` address or `https:` URL sent with each push. Example: `mailto:grushfav@gmail.com`. |
-| `ADMIN_EMAILS` | API var | Comma-separated emails that become `admin` at sign-up. Not a secret. |
+| `ADMIN_EMAILS` | API var | Comma-separated emails that become `admin`. Not a secret. The first of these can sign up only while no admin exists. |
+| `EMAIL_API_URL` | API var | Email gateway origin. Production: `https://email-api-gateway.grushfav.workers.dev`. |
+| `EMAIL_FROM` | API var | From address. Production: `gavin@geeksja.com`. |
+| `EMAIL_FROM_NAME` | API var | From name. Production: `GeeksJA Hub`. |
+| `EMAIL_API_KEY` | API Worker secret | Bearer token for `POST ${EMAIL_API_URL}/v1/email`. `wrangler secret put EMAIL_API_KEY`. Never commit a value. If it is unset, the API logs the message instead of sending it. |
 | `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` | Shell, for `wrangler dev` | Direct Postgres URL the local Worker uses instead of Hyperdrive. Overrides any `localConnectionString`. |
 | `CLOUDFLARE_ACCOUNT_ID` | Web deploy | Account for `cf` / vinext deploy. Or set `accountId` in `cloudflare.config.ts`. |
 | `CLOUDFLARE_API_TOKEN` | CI deploy | Token with the Edit Cloudflare Workers permission. Locally, `cf auth login`. |
@@ -119,7 +123,9 @@ pnpm db:migrate
 
 `0004_notifications_push` is the Phase 5 migration. It is already applied in production. Do not edit it. It adds `notification_preferences`, `push_subscriptions`, and two indexes on `notifications` (by user and created time, and a partial index for unread rows). The `notifications` table itself already existed. Existing rows, if any, stay. Preferences default to on for every category when a person has no row yet.
 
-`0005_high_namorita` is the Phase 6 migration. Apply it to Neon **before** deploying this API. It adds `releases`, `release_features`, and `release_tickets`, plus `releases_in_app` and `releases_push` on `notification_preferences` (both default to true, including for people who already have a preferences row). A version is unique per project. Deleting a release does not move its features back out of Released.
+`0005_high_namorita` is the release migration. It is already applied in production. Do not edit it. It adds `releases`, `release_features`, and `release_tickets`, plus `releases_in_app` and `releases_push` on `notification_preferences` (both default to true, including for people who already have a preferences row). A version is unique per project. Deleting a release does not move its features back out of Released.
+
+`0006_common_sister_grimm` is the access migration. Apply it to Neon **before** deploying this API. It is additive. It adds `invites` (email, role `client` or `member`, a hash of the single-use token, who invited them, an optional note, a 7-day expiry, and accepted/revoked times), `project_members` (project, user, who added them, unique pair), and `invite_projects`. It backfills every existing client into every project that is currently `shared`, so access does not change on deploy. Staff are not backfilled; they already see every project. It also sets `email_verified` to true for every existing user so nobody is locked out.
 
 Tables:
 

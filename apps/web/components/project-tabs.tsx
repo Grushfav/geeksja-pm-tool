@@ -2,17 +2,43 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { StageTrack } from "@/components/stage-track";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
+import type { FeatureStatus } from "@/lib/features";
 import { cn } from "@/lib/utils";
+
+export function ProjectHero({
+  projectId,
+  projectName,
+  stage,
+  lead,
+  summary,
+}: {
+  projectId: string;
+  projectName: string;
+  stage: FeatureStatus | null;
+  lead: string;
+  summary?: string | null;
+}) {
+  return (
+    <ProjectTabs projectId={projectId} projectName={projectName} titleAs="h1" stage={stage} lead={lead} summary={summary} />
+  );
+}
 
 export function ProjectTabs({
   projectId,
   projectName,
   titleAs = "p",
+  stage,
+  lead,
+  summary,
 }: {
   projectId: string;
   projectName?: string;
   titleAs?: "h1" | "p";
+  stage?: FeatureStatus | null;
+  lead?: string;
+  summary?: string | null;
 }) {
   const pathname = usePathname();
   const { data } = authClient.useSession();
@@ -28,11 +54,29 @@ export function ProjectTabs({
     { href: `${base}/releases`, label: "Releases", current: pathname.startsWith(`${base}/releases`) },
   ];
   const Title = titleAs;
+  const full = stage !== undefined;
 
   return (
     <div className="rounded-[28px] bg-hero px-5 pt-5 text-white lg:px-8">
-      <Title className="font-display text-[32px] leading-none font-extrabold lg:text-[44px]">{name}</Title>
-      <div className="-mx-5 mt-3 border-t border-white/15 px-5 lg:-mx-8 lg:px-8">
+      <Title
+        className={
+          full
+            ? "font-display max-w-4xl text-[44px] leading-[0.95] font-extrabold break-words lg:text-[72px]"
+            : "font-display text-[32px] leading-none font-extrabold lg:text-[44px]"
+        }
+      >
+        {name}
+      </Title>
+      {full ? (
+        <>
+          {lead ? <p className="mt-3 max-w-3xl text-[17px] leading-snug text-white lg:text-[19px]">{lead}</p> : null}
+          {summary ? <p className="mt-2 max-w-3xl text-[16px] leading-relaxed text-on-hero">{summary}</p> : null}
+          <div className="mt-5">
+            <StageTrack current={stage ?? null} />
+          </div>
+        </>
+      ) : null}
+      <div className={cn("-mx-5 border-t border-white/15 px-5 lg:-mx-8 lg:px-8", full ? "mt-5" : "mt-3")}>
         <nav aria-label="Project" className="flex gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabs.map((tab) => (
             <Link

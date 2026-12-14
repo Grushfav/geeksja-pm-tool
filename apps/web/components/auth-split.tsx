@@ -28,30 +28,13 @@ export function AuthSplit({ children, footer }: { children: ReactNode; footer?: 
           <circle cx="100" cy="100" r="92" fill="none" stroke="currentColor" strokeWidth="22" />
           <circle cx="100" cy="100" r="46" fill="none" stroke="currentColor" strokeWidth="22" />
         </svg>
-        <div className="tilt absolute top-20 right-20 grid size-[168px] -rotate-6 place-items-center rounded-full bg-mango text-center text-on-fill">
-          <div>
-            <div className="font-display text-[64px] leading-none font-extrabold">27</div>
-            <div className="text-[14px] font-bold">days to v2.4</div>
-          </div>
-        </div>
         <p className="font-display relative max-w-[14ch] text-[56px] leading-[0.98] font-extrabold">
           Every stage. Every update. Every release.
         </p>
-        <ol className="relative mt-8 flex flex-wrap gap-2" aria-label="Release stages">
+        <ol className="relative mt-8 flex flex-wrap gap-2" aria-label="Feature stages">
           {stages.map((stage) => (
             <li key={stage}>
-              <span
-                className={
-                  stage === "Testing"
-                    ? "flex h-11 items-center rounded-full bg-mango px-4 text-[15px] font-semibold text-on-fill"
-                    : stage === "Ready" || stage === "Released"
-                      ? "flex h-11 items-center rounded-full border-2 border-white/40 px-4 text-[15px] font-semibold text-on-hero"
-                      : "flex h-11 items-center rounded-full bg-white/15 px-4 text-[15px] font-semibold"
-                }
-                aria-current={stage === "Testing" ? "step" : undefined}
-              >
-                {stage}
-              </span>
+              <span className="flex h-11 items-center rounded-full bg-white/15 px-4 text-[15px] font-semibold">{stage}</span>
             </li>
           ))}
         </ol>

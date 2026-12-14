@@ -18,3 +18,8 @@ playwright-report
 test-results
 blob-report
 vite.config.*.timestamp-*
+
+# Graphify rebuilds everything in graphify-out/ locally except the shared graph.
+# https://docs.graphify.com/guides/team-workflows
+graphify-out/*
+!graphify-out/graph.json

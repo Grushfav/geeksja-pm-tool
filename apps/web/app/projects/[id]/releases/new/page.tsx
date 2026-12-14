@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
 import { ReleaseForm, type ReleaseFormValues } from "@/components/release-form";
 import { ApiError, api } from "@/lib/api";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
@@ -52,8 +52,8 @@ export default function NewReleasePage() {
 
   return (
     <div>
-      <ProjectNav projectId={params.id} projectName={name} />
-      <h1 className="mt-4 font-serif text-4xl tracking-tight">New release</h1>
+      <ProjectTabs projectId={params.id} projectName={name} />
+      <h1 className="mt-4 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">New release</h1>
       <p className="mt-2 max-w-xl text-muted-foreground">
         Draft the notes, then mark it Released when it should go out.
       </p>

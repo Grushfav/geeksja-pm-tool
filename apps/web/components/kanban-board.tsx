@@ -32,12 +32,12 @@ import {
 } from "@/lib/features";
 
 const columnAccent: Record<FeatureStatus, string> = {
-  backlog: "border-t-border",
-  planned: "border-t-gold",
-  development: "border-t-primary",
-  testing: "border-t-gold",
-  ready: "border-t-primary",
-  released: "border-t-muted-foreground",
+  backlog: "border-t-[var(--stage-backlog)]",
+  planned: "border-t-[var(--stage-planned)]",
+  development: "border-t-[var(--stage-development)]",
+  testing: "border-t-[var(--stage-testing)]",
+  ready: "border-t-[var(--stage-ready)]",
+  released: "border-t-[var(--stage-released)]",
 };
 
 const collisionDetection: CollisionDetection = (args) => {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -24,7 +24,7 @@ import {
   type TicketStatus,
 } from "@/lib/tickets";
 
-const selectClass = "h-10 rounded-md border border-input bg-card px-3 text-sm";
+const selectClass = "h-12 rounded-md border border-input bg-card px-4 text-base";
 
 export default function TicketPage() {
   const params = useParams<{ id: string; ticketId: string }>();
@@ -147,8 +147,8 @@ export default function TicketPage() {
 
   return (
     <article>
-      <ProjectNav projectId={params.id} projectName={ticket.projectName} />
-      <h1 className="mt-4 font-serif text-4xl tracking-tight">{ticket.title}</h1>
+      <ProjectTabs projectId={params.id} projectName={ticket.projectName} />
+      <h1 className="mt-4 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">{ticket.title}</h1>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <Badge tone={ticket.status}>{ticketStatusLabel[ticket.status]}</Badge>
         <Badge tone={ticket.priority}>{ticketPriorityLabel[ticket.priority]}</Badge>
@@ -206,7 +206,7 @@ export default function TicketPage() {
       {error ? <p className="mt-4 text-sm text-destructive">{error}</p> : null}
 
       <section className="mt-12">
-        <h2 className="font-serif text-2xl">Files</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Files</h2>
         {files.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No files on this ticket.</p> : null}
         <ul className="mt-4 divide-y divide-border border-y border-border">
           {files.map((file) => (
@@ -229,13 +229,13 @@ export default function TicketPage() {
       </section>
 
       <section className="mt-12">
-        <h2 className="font-serif text-2xl">Conversation</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Conversation</h2>
         {messages.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No messages yet.</p> : null}
         <ol className="mt-4 grid gap-4">
           {messages.map((message) => (
             <li
               key={message.id}
-              className={`rounded-md border px-4 py-3 ${message.internal ? "border-gold/40 bg-gold-soft/40" : "border-border bg-card"}`}
+              className={`rounded-md border px-4 py-3 ${message.internal ? "border-mango/50 bg-mango/20" : "border-border bg-card"}`}
             >
               <p className="text-sm text-muted-foreground">
                 {message.authorName} · {formatWhen(message.createdAt)}

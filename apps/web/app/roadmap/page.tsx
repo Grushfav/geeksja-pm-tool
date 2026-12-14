@@ -29,7 +29,7 @@ export default function RoadmapPage() {
 
   return (
     <div>
-      <h1 className="font-serif text-4xl tracking-tight">Roadmap</h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Roadmap</h1>
       <p className="mt-2 max-w-xl text-muted-foreground">
         Where every project stands. Open a project for the full board.
       </p>
@@ -39,7 +39,7 @@ export default function RoadmapPage() {
           {featureStatuses.map((status) => (
             <div key={status} className="rounded-lg border border-border bg-card px-3 py-3">
               <dt className="text-xs text-muted-foreground">{featureStatusLabel[status]}</dt>
-              <dd className="mt-1 font-serif text-2xl">{totals[status]}</dd>
+              <dd className="mt-1 font-display text-[22px] font-bold leading-tight">{totals[status]}</dd>
             </div>
           ))}
         </dl>
@@ -52,7 +52,7 @@ export default function RoadmapPage() {
         {projects?.map((project) => (
           <li key={project.id} className="rounded-lg border border-border bg-card px-4 py-4">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <h2 className="font-serif text-2xl">
+              <h2 className="font-display text-[22px] font-bold leading-tight">
                 <Link href={`/projects/${project.id}/roadmap`} className="hover:text-primary">
                   {project.name}
                 </Link>

@@ -94,7 +94,7 @@ export function NotificationBell() {
       <button
         ref={buttonRef}
         type="button"
-        className="relative inline-flex h-9 items-center justify-center rounded-md px-2 text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative grid size-11 place-items-center rounded-full text-white hover:bg-white/10"
         aria-label={count > 0 ? `${count} unread notifications` : "Notifications"}
         aria-expanded={open}
         aria-controls={panelId}
@@ -102,7 +102,7 @@ export function NotificationBell() {
       >
         <BellIcon />
         {count > 0 ? (
-          <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-medium leading-4 text-primary-foreground">
+          <span className="absolute top-1.5 right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-coral px-1 text-[11px] font-bold leading-none text-on-fill">
             {count > 9 ? "9+" : count}
           </span>
         ) : null}
@@ -111,7 +111,7 @@ export function NotificationBell() {
         <div
           ref={panelRef}
           id={panelId}
-          className="fixed inset-x-4 top-20 z-30 max-h-[70vh] overflow-y-auto rounded-lg border border-border bg-card shadow-sm sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80"
+          className="fixed inset-x-3 top-20 z-50 max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:mt-2 sm:w-80"
         >
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <p className="text-sm font-medium">Notifications</p>
@@ -156,7 +156,7 @@ export function NotificationBell() {
 
 function BellIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
       <path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 7H3s3 0 3-7" strokeLinejoin="round" />
       <path d="M10 19a2 2 0 0 0 4 0" />
     </svg>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ConfirmButton } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { wasEdited, type Comment } from "@/lib/features";
@@ -105,9 +106,14 @@ export function CommentThread({
                     </Button>
                   ) : null}
                   {mine || isAdmin ? (
-                    <Button type="button" size="sm" variant="ghost" onClick={() => onDelete(comment.id)}>
-                      Delete
-                    </Button>
+                    <ConfirmButton
+                      label="Delete"
+                      title="Delete this comment?"
+                      description="Delete this comment? This cannot be undone."
+                      variant="ghost"
+                      size="sm"
+                      onConfirm={() => void onDelete(comment.id)}
+                    />
                   ) : null}
                 </div>
               ) : null}

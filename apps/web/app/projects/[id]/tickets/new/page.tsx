@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +18,7 @@ import {
   type TicketType,
 } from "@/lib/tickets";
 
-const selectClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm";
+const selectClass = "h-12 w-full rounded-md border border-input bg-card px-4 text-base";
 
 export default function NewTicketPage() {
   const params = useParams<{ id: string }>();
@@ -60,8 +60,8 @@ export default function NewTicketPage() {
 
   return (
     <div>
-      <ProjectNav projectId={params.id} />
-      <h1 className="mt-4 font-serif text-4xl tracking-tight">New ticket</h1>
+      <ProjectTabs projectId={params.id} />
+      <h1 className="mt-4 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">New ticket</h1>
       <p className="mt-2 max-w-xl text-muted-foreground">
         Tell us what happened, or what you would like built. A file is optional.
       </p>

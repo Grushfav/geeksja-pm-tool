@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { Markdown } from "@/lib/markdown";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +12,7 @@ import { featureStatusLabel, type FeatureStatus } from "@/lib/features";
 import { releaseStatuses, releaseStatusLabel, type ReleaseStatus } from "@/lib/releases";
 import { ticketTypeLabel, type TicketType } from "@/lib/tickets";
 
-const selectClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm";
+const selectClass = "h-12 w-full rounded-md border border-input bg-card px-4 text-base";
 
 const featureRank: Record<FeatureStatus, number> = {
   ready: 0,
@@ -72,7 +73,6 @@ export function ReleaseForm({
   }
 
   async function generate() {
-    if (notes.trim() && !window.confirm("Replace the notes with a new draft?")) return;
     setGenerating(true);
     setError(null);
     try {
@@ -193,9 +193,27 @@ export function ReleaseForm({
       <div className="grid gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor="notes">Notes</Label>
-          <Button type="button" variant="outline" size="sm" onClick={() => void generate()} disabled={generating}>
-            {generating ? "Drafting…" : "Generate notes"}
-          </Button>
+          {notes.trim() ? (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button type="button" variant="outline" size="sm" disabled={generating}>
+                  {generating ? "Drafting…" : "Generate notes"}
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogTitle>Replace the notes?</AlertDialogTitle>
+                <AlertDialogDescription>Replace the notes with a new draft?</AlertDialogDescription>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => void generate()}>Replace notes</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          ) : (
+            <Button type="button" variant="outline" size="sm" onClick={() => void generate()} disabled={generating}>
+              {generating ? "Drafting…" : "Generate notes"}
+            </Button>
+          )}
         </div>
         <Textarea
           id="notes"
@@ -203,7 +221,7 @@ export function ReleaseForm({
           onChange={(event) => setNotes(event.target.value)}
           maxLength={40000}
           placeholder="What shipped?"
-          className="min-h-40 font-mono text-sm"
+          className="min-h-40 font-mono"
         />
       </div>
 

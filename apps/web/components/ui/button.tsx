@@ -4,19 +4,27 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: "border border-input bg-card hover:bg-secondary",
-        ghost: "hover:bg-secondary",
-        destructive: "bg-destructive text-white hover:bg-destructive/90",
+        primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+        ink: "bg-foreground text-background hover:bg-foreground/90",
+        cta: "bg-mango text-on-fill hover:bg-mango/90",
+        outline: "border-2 border-foreground bg-transparent text-foreground hover:bg-foreground/10",
+        quiet: "bg-transparent text-foreground hover:bg-foreground/10",
+        ghost: "bg-transparent text-foreground hover:bg-foreground/10",
+        danger: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
       },
       size: {
         default: "h-10 px-4",
-        sm: "h-9 px-3",
+        sm: "h-10 px-3",
         lg: "h-11 px-5",
+        "40": "h-10 px-4",
+        "44": "h-11 px-5",
+        "48": "h-12 px-5",
       },
     },
     defaultVariants: {
@@ -25,6 +33,8 @@ const buttonVariants = cva(
     },
   },
 );
+
+export { buttonVariants };
 
 export function Button({
   className,

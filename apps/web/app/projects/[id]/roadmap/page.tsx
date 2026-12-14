@@ -4,17 +4,17 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FeatureMeta } from "@/components/feature-meta";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
 import { ApiError, api } from "@/lib/api";
 import { featureStatusLabel, type FeatureStatus, type RoadmapColumn } from "@/lib/features";
 
 const columnAccent: Record<FeatureStatus, string> = {
-  backlog: "border-t-border",
-  planned: "border-t-gold",
-  development: "border-t-primary",
-  testing: "border-t-gold",
-  ready: "border-t-primary",
-  released: "border-t-muted-foreground",
+  backlog: "border-t-[var(--stage-backlog)]",
+  planned: "border-t-[var(--stage-planned)]",
+  development: "border-t-[var(--stage-development)]",
+  testing: "border-t-[var(--stage-testing)]",
+  ready: "border-t-[var(--stage-ready)]",
+  released: "border-t-[var(--stage-released)]",
 };
 
 export default function ProjectRoadmapPage() {
@@ -40,8 +40,8 @@ export default function ProjectRoadmapPage() {
 
   return (
     <div>
-      <ProjectNav projectId={params.id} projectName={name} />
-      <h1 className="mt-4 font-serif text-4xl tracking-tight">Roadmap</h1>
+      <ProjectTabs projectId={params.id} projectName={name} />
+      <h1 className="mt-4 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Roadmap</h1>
       <p className="mt-2 max-w-xl text-muted-foreground">
         {name} grouped by status. Scroll sideways to move from backlog to released.
       </p>

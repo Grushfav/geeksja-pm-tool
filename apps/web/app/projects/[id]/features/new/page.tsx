@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FeatureForm, type FeatureFormValues } from "@/components/feature-form";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
 import { ApiError, api } from "@/lib/api";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
 import type { Feature, Member } from "@/lib/features";
@@ -65,8 +65,8 @@ export default function NewFeaturePage() {
 
   return (
     <div>
-      <ProjectNav projectId={params.id} projectName={projectName} />
-      <h1 className="mt-4 font-serif text-4xl tracking-tight">New feature</h1>
+      <ProjectTabs projectId={params.id} projectName={projectName} />
+      <h1 className="mt-4 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">New feature</h1>
       <p className="mt-2 text-muted-foreground">
         <Link href={`/projects/${params.id}/features`} className="hover:text-foreground">
           Back to features

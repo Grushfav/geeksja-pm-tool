@@ -19,7 +19,7 @@ export default function NewProjectPage() {
 
   return (
     <div>
-      <h1 className="font-serif text-4xl tracking-tight">New project</h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">New project</h1>
       <p className="mt-2 max-w-md text-muted-foreground">
         Start with a name and who should see it. Internal projects stay with members.
       </p>

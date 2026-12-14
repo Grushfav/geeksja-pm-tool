@@ -15,7 +15,7 @@ import {
   type Member,
 } from "@/lib/features";
 
-const selectClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm";
+const selectClass = "h-12 w-full rounded-md border border-input bg-card px-4 text-base";
 
 export type FeatureFormValues = {
   title: string;

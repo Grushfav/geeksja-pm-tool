@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PageTitle } from "@/components/page-title";
 import { Badge } from "@/components/ui/badge";
 import { ApiError, api } from "@/lib/api";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
@@ -15,7 +16,7 @@ import {
   type TicketStatus,
 } from "@/lib/tickets";
 
-const selectClass = "h-10 rounded-md border border-input bg-card px-3 text-sm";
+const selectClass = "h-12 rounded-md border border-input bg-card px-4 text-base";
 
 export default function TicketsHomePage() {
   const { data, isPending } = authClient.useSession();
@@ -41,7 +42,8 @@ export default function TicketsHomePage() {
 
   return (
     <div>
-      <h1 className="font-serif text-4xl tracking-tight">{staff ? "Ticket queue" : "My tickets"}</h1>
+      <PageTitle title={staff ? "Ticket queue" : "My tickets"} />
+      <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">{staff ? "Ticket queue" : "My tickets"}</h1>
       <p className="mt-2 max-w-xl text-muted-foreground">
         {staff
           ? "Open work across every project. Internal notes stay on the ticket, not in this list."

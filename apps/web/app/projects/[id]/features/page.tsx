@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FeatureMeta } from "@/components/feature-meta";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
@@ -43,10 +43,10 @@ export default function FeaturesPage() {
 
   return (
     <div>
-      <ProjectNav projectId={params.id} projectName={projectName} />
+      <ProjectTabs projectId={params.id} projectName={projectName} />
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-4xl tracking-tight">Features</h1>
+          <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Features</h1>
           <p className="mt-2 text-muted-foreground">What {projectName} is building, and where each piece sits.</p>
         </div>
         {canWrite(role) ? (

@@ -67,12 +67,12 @@ export default function TicketsHomePage() {
       {tickets && tickets.length === 0 && !error ? (
         <p className="mt-10 text-muted-foreground">{staff ? "The queue is clear." : "You have not opened a ticket yet."}</p>
       ) : null}
-      <ul className="mt-6 divide-y divide-border border-y border-border">
+      <ul className="mt-6 grid gap-3">
         {tickets?.map((ticket) => (
           <li key={ticket.id}>
             <Link
               href={`/projects/${ticket.projectId}/tickets/${ticket.id}`}
-              className="grid gap-2 py-4 hover:bg-card sm:px-2"
+              className="grid gap-2 rounded-[24px] bg-card p-4 hover:bg-muted sm:p-5"
             >
               <span className="font-medium">{ticket.title}</span>
               <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

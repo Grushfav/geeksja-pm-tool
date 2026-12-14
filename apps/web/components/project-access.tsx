@@ -60,9 +60,9 @@ export function ProjectAccess({ projectId, shared }: { projectId: string; shared
           : "This project is internal. A client is added here, and can see it once the project is shared."}
       </p>
       {members.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No clients have access yet.</p> : null}
-      <ul className="mt-4 divide-y divide-border border-y border-border">
+      <ul className="mt-4 grid gap-3">
         {members.map((member) => (
-          <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-card p-4">
             <span>
               <span className="block font-medium">{member.name}</span>
               <span className="text-sm text-muted-foreground">{member.email}</span>

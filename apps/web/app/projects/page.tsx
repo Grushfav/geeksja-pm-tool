@@ -82,10 +82,10 @@ export default function ProjectsPage() {
           {role === "client" ? "No projects shared with you yet." : "No projects yet. When a member adds one, it will show up here."}
         </p>
       ) : null}
-      <ul className="mt-8 divide-y divide-border border-y border-border">
+      <ul className="mt-8 grid gap-3 sm:grid-cols-2">
         {projects?.map((project) => (
           <li key={project.id}>
-            <Link href={`/projects/${project.id}`} className="grid gap-2 py-4 hover:bg-card sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-2">
+            <Link href={`/projects/${project.id}`} className="grid h-full gap-2 rounded-[24px] bg-card p-5 hover:bg-muted sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div>
                 <p className="font-medium">{project.name}</p>
                 <p className="text-sm text-muted-foreground">{project.summary || "No summary yet."}</p>
@@ -108,9 +108,9 @@ export default function ProjectsPage() {
             Invites waiting to be accepted. People live here for now, on the projects page, until a separate People page exists.
           </p>
           {invites.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No invites are waiting.</p> : null}
-          <ul className="mt-4 divide-y divide-border border-y border-border">
+          <ul className="mt-4 grid gap-3">
             {invites.map((invite) => (
-              <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-card p-4">
                 <span>
                   <span className="block font-medium">{invite.email}</span>
                   <span className="text-sm text-muted-foreground">

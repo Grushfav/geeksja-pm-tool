@@ -165,12 +165,12 @@ export default function ReleasePage() {
       <section className="mt-12">
         <h2 className="font-display text-[22px] font-bold leading-tight">Features</h2>
         {detail.features.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No features attached.</p> : null}
-        <ul className="mt-4 divide-y divide-border border-y border-border">
+        <ul className="mt-4 grid gap-3">
           {detail.features.map((feature) => (
             <li key={feature.id}>
               <Link
                 href={`/projects/${params.id}/features/${feature.id}`}
-                className="flex flex-wrap items-baseline justify-between gap-3 py-3 text-sm hover:bg-card"
+                className="flex flex-wrap items-baseline justify-between gap-3 rounded-[24px] bg-card p-4 text-sm hover:bg-muted"
               >
                 <span className="font-medium">{feature.title}</span>
                 <span className="text-muted-foreground">{featureStatusLabel[feature.status as FeatureStatus]}</span>
@@ -183,12 +183,12 @@ export default function ReleasePage() {
       <section className="mt-12">
         <h2 className="font-display text-[22px] font-bold leading-tight">Tickets</h2>
         {detail.tickets.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No tickets attached.</p> : null}
-        <ul className="mt-4 divide-y divide-border border-y border-border">
+        <ul className="mt-4 grid gap-3">
           {detail.tickets.map((ticket) => (
             <li key={ticket.id}>
               <Link
                 href={`/projects/${params.id}/tickets/${ticket.id}`}
-                className="flex flex-wrap items-baseline justify-between gap-3 py-3 text-sm hover:bg-card"
+                className="flex flex-wrap items-baseline justify-between gap-3 rounded-[24px] bg-card p-4 text-sm hover:bg-muted"
               >
                 <span className="font-medium">{ticket.title}</span>
                 <span className="text-muted-foreground">{ticketTypeLabel[ticket.type as TicketType]}</span>

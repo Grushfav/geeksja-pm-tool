@@ -72,12 +72,12 @@ export default function FeaturesPage() {
           {features.length === 0 ? "No features yet." : "Nothing in this status."}
         </p>
       ) : null}
-      <ul className="mt-6 divide-y divide-border border-y border-border">
+      <ul className="mt-6 grid gap-3">
         {visible.map((feature) => (
           <li key={feature.id}>
             <Link
               href={`/projects/${params.id}/features/${feature.id}`}
-              className="grid gap-2 py-4 hover:bg-card sm:px-2"
+              className="grid gap-2 rounded-[24px] bg-card p-4 hover:bg-muted sm:p-5"
             >
               <p className="font-medium">{feature.title}</p>
               {feature.description ? (

@@ -248,12 +248,12 @@ export function NotificationsScreen() {
             <h2 id={`inbox-${label}`} className="text-[14px] font-bold text-ink-3">
               {label}
             </h2>
-            <ul className="mt-2 overflow-hidden rounded-[24px] bg-card">
+            <ul className="mt-3 grid gap-3">
               {rows.map((item) => (
-                <li key={item.id} className="border-t-2 border-background first:border-t-0">
+                <li key={item.id}>
                   <Link
                     href={notificationHref(item.link)}
-                    className="flex items-start gap-4 p-4 hover:bg-muted/60 lg:p-5"
+                    className="flex items-start gap-4 rounded-[24px] bg-card p-4 hover:bg-muted lg:p-5"
                     onClick={() => void markOne(item)}
                   >
                     <span
@@ -299,9 +299,9 @@ export function NotificationsScreen() {
           </div>
         ) : null}
         {pushError ? <p className="mt-3 text-sm text-destructive">{pushError}</p> : null}
-        <ul className="mt-6 divide-y divide-border border-y border-border">
+        <ul className="mt-6 grid gap-3">
           {preferenceCategories.map((category) => (
-            <li key={category.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <li key={category.id} className="grid gap-3 rounded-[24px] bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5">
               <div>
                 <p className="font-medium">{category.label}</p>
                 <p className="text-sm text-muted-foreground">{category.hint}</p>

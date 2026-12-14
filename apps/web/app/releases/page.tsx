@@ -33,9 +33,9 @@ export default function ReleasesOverviewPage() {
       {error ? <p className="mt-6 text-sm text-destructive">{error}</p> : null}
       {releases === null && !error ? <p className="mt-8 text-sm text-muted-foreground">Loading releases…</p> : null}
       {releases?.length === 0 && !error ? <p className="mt-10 text-muted-foreground">No releases yet.</p> : null}
-      <ul className="mt-8 divide-y divide-border border-y border-border">
+      <ul className="mt-8 grid gap-3">
         {releases?.map((release) => (
-          <li key={release.id} className="flex flex-wrap items-baseline justify-between gap-3 py-4">
+          <li key={release.id} className="flex flex-wrap items-baseline justify-between gap-3 rounded-[24px] bg-card p-4 sm:p-5">
             <div className="min-w-0">
               <Link href={`/projects/${release.projectId}/releases/${release.id}`} className="font-medium hover:text-primary">
                 {release.version}

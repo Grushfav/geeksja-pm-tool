@@ -348,10 +348,10 @@ export default function ProjectPage() {
             </Button>
           </div>
           {shownOpen.length === 0 ? <p className="mt-3 text-[15px] text-muted-foreground">No open tickets.</p> : null}
-          <ul className="mt-2">
+          <ul className="mt-3 grid gap-2">
             {shownOpen.map((ticket) => (
-              <li key={ticket.id} className="border-t border-border first:border-0">
-                <Link href={`/projects/${project.id}/tickets/${ticket.id}`} className="block py-3">
+              <li key={ticket.id}>
+                <Link href={`/projects/${project.id}/tickets/${ticket.id}`} className="block rounded-2xl bg-muted px-3 py-3">
                   <span className="block text-[15px] font-semibold">{ticket.title}</span>
                   <span className="mt-1.5 inline-flex">
                     <Badge tone={ticket.status}>{ticketStatusLabel[ticket.status]}</Badge>
@@ -375,9 +375,9 @@ export default function ProjectPage() {
           Files
         </h2>
         {files.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No files on this project yet.</p> : null}
-        <ul className="mt-4 divide-y divide-border border-y border-border">
+        <ul className="mt-4 grid gap-2">
           {files.map((file) => (
-            <li key={file.id} className="flex flex-wrap items-baseline justify-between gap-3 py-3 text-sm">
+            <li key={file.id} className="flex flex-wrap items-baseline justify-between gap-3 rounded-2xl bg-muted px-3 py-3 text-sm">
               <a className="font-medium text-primary underline-offset-4 hover:underline" href={`/api/attachments/${file.id}`}>
                 {file.filename}
               </a>

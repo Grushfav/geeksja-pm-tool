@@ -58,9 +58,9 @@ export default function ProjectReleasesPage() {
       {canWrite(role) && working.length > 0 ? (
         <section className="mt-10">
           <h2 className="font-display text-[22px] font-bold leading-tight">In progress</h2>
-          <ul className="mt-4 divide-y divide-border border-y border-border">
+          <ul className="mt-4 grid gap-3">
             {working.map((release) => (
-              <li key={release.id} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
+              <li key={release.id} className="flex flex-wrap items-baseline justify-between gap-3 rounded-[24px] bg-card p-4">
                 <Link href={`/projects/${params.id}/releases/${release.id}/edit`} className="font-medium hover:text-primary">
                   {release.version}
                   {release.name ? ` · ${release.name}` : ""}
@@ -77,7 +77,7 @@ export default function ProjectReleasesPage() {
       ) : null}
       <ul className="mt-8 grid gap-4">
         {published.map((release) => (
-          <li key={release.id} className="rounded-lg border border-border bg-card px-4 py-4">
+          <li key={release.id} className="rounded-[24px] bg-card p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 className="font-display text-[22px] font-bold leading-tight">
                 <Link href={`/projects/${params.id}/releases/${release.id}`} className="hover:text-primary">

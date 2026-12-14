@@ -12,6 +12,7 @@ import { ApiError, api } from "@/lib/api";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
 import type { Member } from "@/lib/features";
 import { formatSize, formatWhen } from "@/lib/projects";
+import { nextTicketStatus } from "@/lib/shortcuts";
 import {
   clientMoves,
   staffMoves,
@@ -61,6 +62,21 @@ export default function TicketPage() {
       .then((body) => setMembers(body.members))
       .catch(() => setMembers([]));
   }, [staff]);
+
+  useEffect(() => {
+    function onTicket(event: Event) {
+      if (!staff || !ticket) return;
+      const detail = (event as CustomEvent<string>).detail;
+      const userId = data?.user && "id" in data.user ? String(data.user.id) : "";
+      if (detail === "assign" && userId) void assign(userId);
+      if (detail === "status") {
+        const next = nextTicketStatus(ticket.status);
+        if (next) void changeStatus(next);
+      }
+    }
+    window.addEventListener("geeksja-ticket", onTicket);
+    return () => window.removeEventListener("geeksja-ticket", onTicket);
+  });
 
   async function changeStatus(status: TicketStatus) {
     setError(null);

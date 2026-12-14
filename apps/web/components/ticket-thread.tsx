@@ -140,6 +140,20 @@ function TicketComposer({
     }
   }
 
+  useEffect(() => {
+    function onComposer(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail === "reply") setMode("reply");
+      if (detail === "note" && staff) setMode("note");
+      if (detail === "toggle" && staff) setMode((current) => (current === "reply" ? "note" : "reply"));
+      if (detail === "reply" || detail === "note" || detail === "toggle") {
+        window.setTimeout(() => document.getElementById(fieldId)?.focus(), 0);
+      }
+    }
+    window.addEventListener("geeksja-composer", onComposer);
+    return () => window.removeEventListener("geeksja-composer", onComposer);
+  }, [fieldId, staff]);
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();

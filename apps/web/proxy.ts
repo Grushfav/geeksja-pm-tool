@@ -1,6 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { redirectApex } from "./lib/apex";
+
+const gated = /^\/(projects|tickets|notifications|releases)(\/|$)|^\/roadmap$/;
 
 export function proxy(request: NextRequest) {
+  const apex = redirectApex(request.headers.get("host"), request.nextUrl);
+  if (apex) return NextResponse.redirect(apex, 301);
+  if (!gated.test(request.nextUrl.pathname)) return NextResponse.next();
   const token =
     request.cookies.get("better-auth.session_token") ??
     request.cookies.get("__Secure-better-auth.session_token");
@@ -13,5 +19,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/projects/:path*", "/roadmap", "/tickets", "/tickets/:path*", "/notifications", "/notifications/:path*"],
+  matcher: ["/((?!_next/static|_next/image|icons/|.*\\..*).*)"],
 };

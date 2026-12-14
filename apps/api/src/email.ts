@@ -13,7 +13,7 @@ export type EmailGateway = {
   fromName: string;
 };
 
-const shell = (title: string, body: string) => `<!doctype html>
+const shell = (title: string, body: string, footer = "GeeksJA Hub. This message was sent because of an account action.") => `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -29,7 +29,7 @@ const shell = (title: string, body: string) => `<!doctype html>
     <div style="background:#FFFFFF;border-radius:24px;padding:28px;">
       ${body}
     </div>
-    <p style="margin:16px 0 0;font-size:13px;color:#5B5D73;">GeeksJA Hub. This message was sent because of an account action.</p>
+    <p style="margin:16px 0 0;font-size:13px;color:#5B5D73;">${escapeHtml(footer)}</p>
   </div>
 </body>
 </html>`;
@@ -95,6 +95,18 @@ export function verificationEmail(input: { to: string; name: string; link: strin
      ${button(input.link, "Confirm email")}`,
   );
   return { to: input.to, subject: "Confirm your email for GeeksJA Hub", text, html } satisfies EmailMessage;
+}
+
+export function activityEmail(input: { to: string; title: string; body: string; link: string }) {
+  const text = `${input.title}\n\n${input.body}\n\nOpen it in GeeksJA Hub:\n${input.link}\n`;
+  const html = shell(
+    input.title,
+    `<h1 style="margin:0;font-size:28px;line-height:1.15;">${escapeHtml(input.title)}</h1>
+     <p style="margin:12px 0 0;font-size:16px;color:#55576B;">${escapeHtml(input.body)}</p>
+     ${button(input.link, "Open in GeeksJA Hub")}`,
+    "GeeksJA Hub. You are receiving this because you follow this project. Turn email off in Notifications.",
+  );
+  return { to: input.to, subject: input.title, text, html } satisfies EmailMessage;
 }
 
 export function joinedWithoutProjectsEmail(input: { to: string; name: string; joiner: string }) {

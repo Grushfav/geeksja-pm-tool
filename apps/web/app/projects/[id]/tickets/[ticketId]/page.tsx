@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PageTitle } from "@/components/page-title";
 import { ProjectTabs } from "@/components/project-tabs";
-import { TicketThread } from "@/components/ticket-thread";
+import { FeatureChip, TicketThread } from "@/components/ticket-thread";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -16,10 +16,13 @@ import { nextTicketStatus } from "@/lib/shortcuts";
 import {
   clientMoves,
   staffMoves,
+  ticketCode,
   ticketPriorityLabel,
+  ticketStatuses,
   ticketStatusLabel,
   ticketTypeLabel,
   type Ticket,
+  type TicketEvent,
   type TicketFile,
   type TicketMessage,
   type TicketStatus,
@@ -32,17 +35,19 @@ export default function TicketPage() {
   const staff = canWrite(role);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [messages, setMessages] = useState<TicketMessage[]>([]);
+  const [events, setEvents] = useState<TicketEvent[]>([]);
   const [files, setFiles] = useState<TicketFile[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const load = useCallback(async () => {
-    const body = await api<{ ticket: Ticket; messages: TicketMessage[]; attachments: TicketFile[] }>(
+    const body = await api<{ ticket: Ticket; messages: TicketMessage[]; events?: TicketEvent[]; attachments: TicketFile[] }>(
       `/api/projects/${params.id}/tickets/${params.ticketId}`,
     );
     setTicket(body.ticket);
     setMessages(body.messages);
+    setEvents(body.events ?? []);
     setFiles(body.attachments);
   }, [params.id, params.ticketId]);
 
@@ -162,7 +167,9 @@ export default function TicketPage() {
           Tickets
         </Link>
       </p>
-      <h1 className="mt-2 font-display text-[34px] leading-none font-extrabold tracking-tight break-words lg:text-5xl">{ticket.title}</h1>
+      <p className="mt-3 text-[14px] font-bold text-primary">{ticketCode(ticket.number)}</p>
+      <h1 className="mt-1 font-display text-[34px] leading-none font-extrabold tracking-tight break-words lg:text-5xl">{ticket.title}</h1>
+      <TicketProgress status={ticket.status} />
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <Badge tone={ticket.status}>{ticketStatusLabel[ticket.status]}</Badge>
         <Badge tone={ticket.priority}>{ticketPriorityLabel[ticket.priority]}</Badge>
@@ -170,51 +177,32 @@ export default function TicketPage() {
         <span>Opened by {ticket.authorName}</span>
         <span>{formatWhen(ticket.createdAt)}</span>
       </div>
-      <div className="mt-4 flex flex-wrap items-end gap-2">
-        {staff ? (
-          <label htmlFor="assignee" className="grid w-full gap-1 text-[13px] font-medium text-muted-foreground sm:w-auto">
-            Assignee
-            <select
-              id="assignee"
-              className="h-12 w-full rounded-2xl border border-input bg-card px-4 text-base sm:w-56"
-              value={ticket.assigneeId ?? ""}
-              onChange={(event) => void assign(event.target.value)}
-            >
-              <option value="">Unassigned</option>
-              {ticket.assigneeId && !members.some((person) => person.id === ticket.assigneeId) ? (
-                <option value={ticket.assigneeId}>{ticket.assigneeName ?? "Current assignee"}</option>
-              ) : null}
-              {members.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <p className="text-sm text-muted-foreground">{ticket.assigneeName ? `Assigned to ${ticket.assigneeName}` : "Unassigned"}</p>
-        )}
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Change status">
-          {moves.map((status) => (
-            <Button key={status} type="button" variant="outline" size="44" onClick={() => void changeStatus(status)}>
-              {status === "closed"
-                ? "Close"
-                : status === "open" && (ticket.status === "resolved" || ticket.status === "closed")
-                  ? "Reopen"
-                  : ticketStatusLabel[status]}
-            </Button>
-          ))}
-        </div>
-        {staff && ticket.type === "feature_request" && !ticket.featureId ? (
-          <Button type="button" size="44" onClick={() => void convert()}>
-            Turn into a feature
-          </Button>
-        ) : null}
-        {ticket.featureId ? (
-          <Button asChild variant="outline" size="44">
-            <Link href={`/projects/${params.id}/features/${ticket.featureId}`}>{ticket.featureTitle ?? "Linked feature"}</Link>
-          </Button>
-        ) : null}
+      <details className="mt-4 rounded-[24px] bg-card p-4 lg:hidden">
+        <summary className="cursor-pointer text-[15px] font-bold">Details</summary>
+        <TicketControls
+          idPrefix="phone"
+          staff={staff}
+          ticket={ticket}
+          members={members}
+          moves={moves}
+          projectId={params.id}
+          onAssign={assign}
+          onStatus={changeStatus}
+          onConvert={convert}
+        />
+      </details>
+      <div className="mt-4 hidden lg:block">
+        <TicketControls
+          idPrefix="desk"
+          staff={staff}
+          ticket={ticket}
+          members={members}
+          moves={moves}
+          projectId={params.id}
+          onAssign={assign}
+          onStatus={changeStatus}
+          onConvert={convert}
+        />
       </div>
       {files.length > 0 ? (
         <ul className="mt-4 flex flex-wrap gap-2" aria-label="Files">
@@ -235,6 +223,7 @@ export default function TicketPage() {
         replyName={staff ? clientReplyName(ticket, messages, members) : null}
         ticket={ticket}
         messages={messages}
+        events={events}
         staff={staff}
         pending={pending}
         error={error}
@@ -242,6 +231,97 @@ export default function TicketPage() {
         onUpload={upload}
       />
     </article>
+  );
+}
+
+function TicketProgress({ status }: { status: TicketStatus }) {
+  const index = ticketStatuses.indexOf(status);
+  return (
+    <ol className="mt-4 flex gap-1" aria-label="Ticket progress">
+      {ticketStatuses.map((item, step) => (
+        <li key={item} className="min-w-0 flex-1">
+          <span
+            className={`block h-2 rounded-full ${step < index ? "bg-primary" : step === index ? "bg-mango" : "bg-muted"}`}
+          >
+            <span className="sr-only">
+              {ticketStatusLabel[item]}
+              {step === index ? ", current" : step < index ? ", done" : ""}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function TicketControls({
+  idPrefix,
+  staff,
+  ticket,
+  members,
+  moves,
+  projectId,
+  onAssign,
+  onStatus,
+  onConvert,
+}: {
+  idPrefix: string;
+  staff: boolean;
+  ticket: Ticket;
+  members: Member[];
+  moves: TicketStatus[];
+  projectId: string;
+  onAssign: (id: string) => void;
+  onStatus: (status: TicketStatus) => void;
+  onConvert: () => void;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap items-end gap-2">
+      {staff ? (
+        <label htmlFor={`${idPrefix}-assignee`} className="grid w-full gap-1 text-[13px] font-medium text-muted-foreground sm:w-auto">
+          Assignee
+          <select
+            id={`${idPrefix}-assignee`}
+            className="h-12 w-full rounded-2xl border border-input bg-card px-4 text-base sm:w-56"
+            value={ticket.assigneeId ?? ""}
+            onChange={(event) => onAssign(event.target.value)}
+          >
+            <option value="">Unassigned</option>
+            {ticket.assigneeId && !members.some((person) => person.id === ticket.assigneeId) ? (
+              <option value={ticket.assigneeId}>{ticket.assigneeName ?? "Current assignee"}</option>
+            ) : null}
+            {members.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="text-sm text-muted-foreground">{ticket.assigneeName ? `Assigned to ${ticket.assigneeName}` : "Unassigned"}</p>
+      )}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Change status">
+        {moves.map((status) => (
+          <Button key={status} type="button" variant="outline" size="44" onClick={() => onStatus(status)}>
+            {status === "closed"
+              ? "Close"
+              : status === "open" && (ticket.status === "resolved" || ticket.status === "closed")
+                ? "Reopen"
+                : ticketStatusLabel[status]}
+          </Button>
+        ))}
+      </div>
+      {staff && ticket.type === "feature_request" && !ticket.featureId ? (
+        <Button type="button" size="44" onClick={onConvert}>
+          Turn into a feature
+        </Button>
+      ) : null}
+      {ticket.featureId ? (
+        <Link href={`/projects/${projectId}/features/${ticket.featureId}`} className="inline-flex items-center">
+          <FeatureChip number={ticket.featureNumber} title={ticket.featureTitle ?? "Linked feature"} />
+        </Link>
+      ) : null}
+    </div>
   );
 }
 

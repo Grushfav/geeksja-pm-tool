@@ -11,7 +11,7 @@
     "build:vinext": "vite build",
     "start:vinext": "vite preview",
     "deploy:vinext": "vinext-cloudflare deploy",
-    "test": "pnpm --filter @geeksja/api exec vitest run --root ../web --config ../api/vitest.config.ts lib/shortcuts.test.ts",
+    "test": "pnpm --filter @geeksja/api exec vitest run --root ../web --config ../api/vitest.config.ts lib/shortcuts.test.ts lib/finish.test.ts",
     "test:a11y": "playwright test e2e/a11y.spec.ts"
   },
   "dependencies": {

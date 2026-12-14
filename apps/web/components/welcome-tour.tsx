@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 const storageKey = "geeksja-welcome-tour";
@@ -8,23 +8,26 @@ const storageKey = "geeksja-welcome-tour";
 const steps = [
   {
     title: "This is where your project stands",
-    body: "Every release moves through six stages, from backlog to released. The overview is the place to see which stage the current work is in.",
+    body: "The coloured stage is the furthest work. A white stage still has cards in it, so it is not finished.",
+    anchor: "project-stages",
   },
   {
     title: "Updates land here",
-    body: "When the team posts progress, it shows on this page. If something needs you, it is marked in words, not just colour.",
+    body: "When the team posts progress, it shows on this page. If something needs you, it is marked in words.",
+    anchor: "latest-update",
   },
   {
     title: "Tickets and releases",
     body: "Open a ticket to report a bug or ask for a change. Releases collect the notes for everything that ships.",
+    anchor: "open-tickets",
   },
 ];
 
 export function WelcomeTour({ enabled }: { enabled: boolean }) {
   const titleId = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
   const [open, setOpen] = useState(false);
+  const current = steps[step] ?? steps[0];
 
   useEffect(() => {
     if (!enabled) return;
@@ -37,8 +40,12 @@ export function WelcomeTour({ enabled }: { enabled: boolean }) {
   }, [enabled]);
 
   useEffect(() => {
-    if (open) headingRef.current?.focus();
-  }, [open, step]);
+    if (!open || !current) return;
+    const node = document.getElementById(current.anchor);
+    node?.scrollIntoView({ block: "nearest" });
+    node?.classList.add("rounded-[24px]", "ring-2", "ring-mango");
+    return () => node?.classList.remove("ring-2", "ring-mango");
+  }, [open, current]);
 
   function dismiss() {
     try {
@@ -49,36 +56,18 @@ export function WelcomeTour({ enabled }: { enabled: boolean }) {
     setOpen(false);
   }
 
-  if (!open) return null;
-  const current = steps[step] ?? steps[0];
+  if (!open || !current) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={titleId}
-      className="mt-6 max-w-[440px] rounded-[22px] bg-card p-5 text-foreground shadow-pop"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          dismiss();
-        } else if (event.key === "ArrowRight") {
-          event.preventDefault();
-          setStep((value) => Math.min(steps.length - 1, value + 1));
-        } else if (event.key === "ArrowLeft") {
-          event.preventDefault();
-          setStep((value) => Math.max(0, value - 1));
-        }
-      }}
-    >
+    <section aria-labelledby={titleId} className="mt-4 rounded-[22px] bg-card p-5 text-foreground">
       <p className="text-[13px] font-bold text-ink-3">
         Step {step + 1} of {steps.length}
       </p>
-      <h2 id={titleId} ref={headingRef} tabIndex={-1} className="font-display mt-1 text-[22px] font-bold outline-none">
-        {current?.title}
+      <h2 id={titleId} className="font-display mt-1 text-[22px] font-bold">
+        {current.title}
       </h2>
-      <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">{current?.body}</p>
-      <div className="mt-4 flex items-center gap-2">
+      <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">{current.body}</p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button type="button" variant="quiet" onClick={dismiss}>
           Skip tour
         </Button>
@@ -97,6 +86,6 @@ export function WelcomeTour({ enabled }: { enabled: boolean }) {
           </Button>
         )}
       </div>
-    </div>
+    </section>
   );
 }

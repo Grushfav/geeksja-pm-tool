@@ -62,6 +62,12 @@ export default function ReleasePage() {
     router.refresh();
   }
 
+  async function onArchive() {
+    await api(`/api/projects/${params.id}/releases/${params.releaseId}/archive`, { method: "POST" });
+    router.push(`/projects/${params.id}/releases`);
+    router.refresh();
+  }
+
   async function onPublish() {
     if (!detail) return;
     setPending(true);
@@ -119,7 +125,14 @@ export default function ReleasePage() {
             <DangerMenu
               title={`Delete ${release.version}?`}
               description={`This permanently deletes ${release.version}${release.name ? ` ${release.name}` : ""}. It cannot be undone.`}
+              phrase={release.version}
+              consequences={[
+                `${detail.features.length} ${detail.features.length === 1 ? "feature" : "features"}`,
+                `${detail.tickets.length} ${detail.tickets.length === 1 ? "ticket" : "tickets"}`,
+              ]}
               confirmLabel="Delete forever"
+              onArchive={() => void onArchive()}
+              archiveLabel="Archive release"
               onConfirm={() => void onDelete()}
             />
           </div>
@@ -131,6 +144,7 @@ export default function ReleasePage() {
         version={release.version}
         name={release.name ?? ""}
         featureCount={detail.features.length}
+        projectId={params.id}
         shared={shared}
         pending={pending}
         onOpenChange={(open) => {

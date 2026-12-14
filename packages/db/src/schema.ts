@@ -155,10 +155,13 @@ export const features = pgTable(
     targetDate: date("target_date", { mode: "string" }),
     assigneeId: text("assignee_id").references(() => users.id, { onDelete: "set null" }),
     position: integer("position").notNull().default(0),
+    number: integer("number").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
   },
   (table) => [
+    uniqueIndex("features_project_number_idx").on(table.projectId, table.number),
     index("features_project_id_idx").on(table.projectId),
     index("features_project_status_idx").on(table.projectId, table.status),
     index("features_assignee_id_idx").on(table.assigneeId),
@@ -177,6 +180,7 @@ export const featureUpdates = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     body: text("body").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
   },
@@ -203,10 +207,12 @@ export const tickets = pgTable(
     type: ticketType("type").notNull().default("question"),
     priority: ticketPriority("priority").notNull().default("medium"),
     status: ticketStatus("status").notNull().default("open"),
+    number: integer("number").notNull(),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
   },
   (table) => [
+    uniqueIndex("tickets_project_number_idx").on(table.projectId, table.number),
     index("tickets_project_id_idx").on(table.projectId),
     index("tickets_status_idx").on(table.status),
     index("tickets_author_id_idx").on(table.authorId),
@@ -232,6 +238,22 @@ export const ticketMessages = pgTable(
   (table) => [index("ticket_messages_ticket_id_idx").on(table.ticketId)],
 );
 
+export const ticketEvents = pgTable(
+  "ticket_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [index("ticket_events_ticket_id_idx").on(table.ticketId)],
+);
+
 export const comments = pgTable(
   "comments",
   {
@@ -244,6 +266,7 @@ export const comments = pgTable(
     featureId: uuid("feature_id").references(() => features.id, { onDelete: "cascade" }),
     featureUpdateId: uuid("feature_update_id").references(() => featureUpdates.id, { onDelete: "cascade" }),
     ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }),
+    archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
   },
@@ -275,6 +298,7 @@ export const releases = pgTable(
     status: releaseStatus("status").notNull().default("draft"),
     notes: text("notes").notNull().default(""),
     releasedAt: timestamp("released_at", { withTimezone: true, mode: "date" }),
+    archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
   },
@@ -356,6 +380,11 @@ export const notificationPreferences = pgTable("notification_preferences", {
   ticketsPush: boolean("tickets_push").notNull().default(true),
   releasesInApp: boolean("releases_in_app").notNull().default(true),
   releasesPush: boolean("releases_push").notNull().default(true),
+  featuresEmail: boolean("features_email").notNull().default(true),
+  updatesEmail: boolean("updates_email").notNull().default(true),
+  commentsEmail: boolean("comments_email").notNull().default(true),
+  ticketsEmail: boolean("tickets_email").notNull().default(true),
+  releasesEmail: boolean("releases_email").notNull().default(true),
   updatedAt: timestamps.updatedAt,
 });
 

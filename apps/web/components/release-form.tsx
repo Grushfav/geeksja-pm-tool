@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Markdown } from "@/lib/markdown";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -132,7 +132,7 @@ export function ReleaseForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid max-w-2xl gap-6">
+    <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-2 lg:items-start">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor="version">Version</Label>
@@ -267,6 +267,7 @@ export function ReleaseForm({
         version={publishing?.version ?? initial?.version ?? ""}
         name={publishing?.name ?? initial?.name ?? ""}
         featureCount={publishing?.featureIds.length ?? featureIds.length}
+        projectId={projectId}
         shared={shared}
         pending={pending}
         onOpenChange={(open) => {
@@ -284,7 +285,8 @@ export function PublishDialog({
   open,
   version,
   name,
-  featureCount,
+        featureCount,
+  projectId,
   shared,
   pending,
   onOpenChange,
@@ -294,20 +296,40 @@ export function PublishDialog({
   version: string;
   name: string;
   featureCount: number;
+  projectId: string;
   shared: boolean | null;
   pending: boolean;
   onOpenChange: (open: boolean) => void;
   onPublish: () => void;
 }) {
+  const [recipientCount, setRecipientCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let stopped = false;
+    api<{ count: number }>(`/api/projects/${projectId}/notification-audience`)
+      .then((body) => {
+        if (!stopped) setRecipientCount(body.count);
+      })
+      .catch(() => {
+        if (!stopped) setRecipientCount(null);
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [open, projectId]);
   const label = name.trim() ? `${version} ${name.trim()}` : version || "this release";
   const featureLine =
     featureCount === 1 ? "1 feature will be marked Released." : `${featureCount} features will be marked Released.`;
+  const people =
+    recipientCount === null
+      ? "The people who follow this project will be notified."
+      : recipientCount === 1
+        ? "1 person will be notified."
+        : `${recipientCount} people will be notified.`;
   const who =
-    shared === true
-      ? "Clients on this project and the GeeksJA team will be notified."
-      : shared === false
-        ? "The GeeksJA team will be notified. Clients will not, because this project is members only."
-        : "Everyone who can see this project will be notified.";
+    shared === false
+      ? `${people} Clients will not, because this project is members only.`
+      : people;
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>

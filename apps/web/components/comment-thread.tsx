@@ -14,6 +14,7 @@ export function CommentThread({
   onCreate,
   onEdit,
   onDelete,
+  onArchive,
   emptyLabel = "No comments yet.",
   fieldId,
 }: {
@@ -23,6 +24,7 @@ export function CommentThread({
   onCreate: (body: string) => Promise<void>;
   onEdit: (id: string, body: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  onArchive: (id: string) => Promise<void>;
   emptyLabel?: string;
   fieldId: string;
 }) {
@@ -111,7 +113,11 @@ export function CommentThread({
                       size="sm"
                       title={`Delete the comment by ${comment.authorName}?`}
                       description={`This permanently deletes the comment by ${comment.authorName}. It cannot be undone.`}
+                      phrase="delete"
+                      consequences={["1 comment"]}
                       confirmLabel="Delete forever"
+                      onArchive={() => void onArchive(comment.id)}
+                      archiveLabel="Archive comment"
                       onConfirm={() => void onDelete(comment.id)}
                     />
                   ) : null}

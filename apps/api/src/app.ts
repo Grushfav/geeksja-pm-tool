@@ -20,7 +20,7 @@ import { passwordProblem } from "./passwords";
 import { canWriteProjects, normalizeRole } from "./roles";
 import type { ObjectStore } from "./storage";
 import { registerBoard } from "./board";
-import { createNotifier } from "./notify";
+import { createNotifier, projectAudience } from "./notify";
 import { registerNotifications } from "./notifications";
 import { registerReleases } from "./releases";
 import { registerTickets, ticketFileVisible } from "./tickets";
@@ -172,12 +172,25 @@ export function createApp(options: AppOptions) {
         updatedAt: now,
       })
       .returning();
+    await options.db
+      .insert(projectMembers)
+      .values({ projectId: id, userId: c.get("userId"), addedBy: c.get("userId") })
+      .onConflictDoNothing();
     const owner = await options.db
       .select({ name: users.name })
       .from(users)
       .where(eq(users.id, c.get("userId")))
       .limit(1);
     return c.json({ project: serializeProject(created, owner[0]?.name ?? "Member") }, 201);
+  });
+
+  app.get("/api/projects/:id/notification-audience", async (c) => {
+    const visible = await findVisibleProject(options.db, c.req.param("id"), c.get("role"), c.get("userId"));
+    if (!visible) return c.json({ error: "Project not found." }, 404);
+    if (!canWriteProjects(c.get("role"))) return c.json({ error: "You don't have permission to publish." }, 403);
+    const ids = await projectAudience(options.db, visible.project.id, visible.project.visibility, false);
+    const count = ids.filter((id) => id !== c.get("userId")).length;
+    return c.json({ count });
   });
 
   app.get("/api/projects/:id", async (c) => {
@@ -328,7 +341,9 @@ export function createApp(options: AppOptions) {
   const notifier = createNotifier({
     db: options.db,
     vapid,
+    appUrl: options.appUrl,
     sendPush: options.sendPush ?? sendWebPush,
+    sendEmail: (message) => deliverEmail(email, message, options.emails).then(() => undefined),
   });
   registerInvites(app, options.db, auth, { appUrl: options.appUrl, adminEmails: options.adminEmails, email, emails: options.emails });
   registerTracker(app, options.db, guard, notifier);

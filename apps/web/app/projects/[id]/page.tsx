@@ -14,12 +14,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
-import { featureStatusLabel, formatDay, type Feature, type FeatureUpdate } from "@/lib/features";
+import { featureStatusLabel, formatDay, type Feature, type FeatureStatus, type FeatureUpdate } from "@/lib/features";
 import {
   checklistFor,
   currentStage,
+  localDay,
+  nextCountdown,
   openTickets,
   stageLead,
+  stageMarks,
   waitingOnClient,
 } from "@/lib/overview";
 import {
@@ -125,6 +128,8 @@ export default function ProjectPage() {
   if (!project) return <p className="text-sm text-muted-foreground" role="status">Loading project…</p>;
 
   const stage = currentStage(features);
+  const marks = stageMarks(features);
+  const countdown = nextCountdown(releases, localDay());
   const openCount = features.filter((feature) => feature.status !== "released").length;
   const waiting = waitingOnClient(tickets);
   const open = openTickets(tickets);
@@ -144,8 +149,10 @@ export default function ProjectPage() {
         projectId={project.id}
         projectName={project.name}
         stage={stage}
+        marks={marks}
         lead={stageLead(stage, openCount)}
         summary={project.summary}
+        countdown={countdown}
       />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -178,6 +185,13 @@ export default function ProjectPage() {
                   label="More"
                   title={`Delete ${project.name}?`}
                   description={`This permanently deletes ${project.name} and everything in it. It cannot be undone.`}
+                  phrase={project.name}
+                  consequences={[
+                    `${features.length} ${features.length === 1 ? "feature" : "features"}`,
+                    `${releases.length} ${releases.length === 1 ? "release" : "releases"}`,
+                    `${tickets.length} ${tickets.length === 1 ? "ticket" : "tickets"}`,
+                    `${files.length} ${files.length === 1 ? "file" : "files"}`,
+                  ]}
                   confirmLabel="Delete forever"
                   onConfirm={() => void onDelete()}
                   onArchive={project.status === "archived" ? undefined : () => void onArchive()}
@@ -202,7 +216,8 @@ export default function ProjectPage() {
         />
       ) : null}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="grid gap-4 lg:grid-cols-3">
         <section
           aria-labelledby="waiting-heading"
           className={waiting.length > 0 ? "rounded-[24px] bg-mango p-5 text-on-fill lg:p-6" : "rounded-[24px] bg-card p-5 lg:p-6"}
@@ -234,7 +249,7 @@ export default function ProjectPage() {
           </ul>
         </section>
 
-        <section aria-labelledby="update-heading" className="min-w-0 rounded-[24px] bg-card p-5 lg:col-span-2 lg:p-6">
+        <section id="latest-update" aria-labelledby="update-heading" className="min-w-0 rounded-[24px] bg-card p-5 lg:col-span-2 lg:p-6">
           {latest ? (
             <>
               <div className="flex items-center gap-3">
@@ -323,7 +338,7 @@ export default function ProjectPage() {
           ) : null}
         </section>
 
-        <section aria-labelledby="tickets-heading" className="min-w-0 rounded-[24px] bg-card p-5 lg:col-span-2 lg:p-6">
+        <section id="open-tickets" aria-labelledby="tickets-heading" className="min-w-0 rounded-[24px] bg-card p-5 lg:col-span-2 lg:p-6">
           <div className="flex flex-wrap items-center gap-3">
             <h2 id="tickets-heading" className="font-display text-[22px] font-bold">
               Open tickets
@@ -351,6 +366,8 @@ export default function ProjectPage() {
             </Link>
           ) : null}
         </section>
+      </div>
+      <ProgressRail marks={marks} released={features.filter((feature) => feature.status === "released").length} total={features.length} />
       </div>
 
       <section className="mt-4 rounded-[24px] bg-card p-5 lg:p-6" aria-labelledby="files-heading">
@@ -384,6 +401,40 @@ export default function ProjectPage() {
         ) : null}
       </section>
     </article>
+  );
+}
+
+function ProgressRail({
+  marks,
+  released,
+  total,
+}: {
+  marks: { status: FeatureStatus; count: number; state: string }[];
+  released: number;
+  total: number;
+}) {
+  const percent = total === 0 ? 0 : Math.round((released / total) * 100);
+  return (
+    <aside className="rounded-[24px] bg-card p-5 lg:sticky lg:top-20 lg:p-6" aria-labelledby="progress-heading">
+      <h2 id="progress-heading" className="font-display text-[22px] font-bold">
+        Progress
+      </h2>
+      <p className="mt-2 text-[15px] text-muted-foreground">
+        {total === 0 ? "No features yet." : `${released} of ${total} released.`}
+      </p>
+      <div className="mt-3 h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div className="h-full bg-mint" style={{ width: `${percent}%` }} />
+      </div>
+      <p className="mt-2 text-[13px] font-semibold text-ink-3">{percent}%</p>
+      <ol className="mt-4 grid gap-2">
+        {marks.map((mark) => (
+          <li key={mark.status} className="flex items-center justify-between gap-3 text-[15px]">
+            <span className="font-medium">{featureStatusLabel[mark.status]}</span>
+            <span className="text-ink-3">{mark.count}</span>
+          </li>
+        ))}
+      </ol>
+    </aside>
   );
 }
 

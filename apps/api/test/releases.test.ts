@@ -67,6 +67,8 @@ beforeAll(async () => {
   sharedId = await createProject(ada.cookie, "Shared hub", "shared");
   internalId = await createProject(ada.cookie, "Internal hub", "internal");
   await grantAccess(database, sharedId, client.id, ada.id);
+  await grantAccess(database, sharedId, bea.id, ada.id);
+  await grantAccess(database, internalId, bea.id, ada.id);
 });
 
 afterAll(async () => {

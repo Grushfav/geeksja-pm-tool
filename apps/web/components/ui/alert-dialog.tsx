@@ -59,6 +59,8 @@ export function DangerMenu({
   onConfirm,
   onArchive,
   archiveLabel = "Archive",
+  phrase,
+  consequences,
   size = "44",
   variant = "outline",
 }: {
@@ -69,10 +71,14 @@ export function DangerMenu({
   onConfirm: () => void;
   onArchive?: () => void;
   archiveLabel?: string;
+  phrase?: string;
+  consequences?: string[];
   size?: "default" | "sm" | "lg" | "40" | "44" | "48";
   variant?: "default" | "outline" | "ghost" | "destructive" | "danger" | "quiet";
 }) {
   const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const confirmed = !phrase || typed.trim() === phrase;
   return (
     <>
       <DropdownMenu>
@@ -93,10 +99,34 @@ export function DangerMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setTyped("");
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
+          {consequences && consequences.length > 0 ? (
+            <ul className="mt-3 grid gap-1 text-[15px]">
+              {consequences.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+          {phrase ? (
+            <label className="mt-4 grid gap-1 text-sm font-medium">
+              Type {phrase} to confirm
+              <input
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+                className="h-12 rounded-2xl border border-input bg-background px-3 text-base"
+                autoComplete="off"
+              />
+            </label>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             {onArchive ? (
@@ -112,7 +142,9 @@ export function DangerMenu({
                 Archive instead
               </Button>
             ) : null}
-            <AlertDialogAction onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
+            <AlertDialogAction disabled={!confirmed} onClick={onConfirm}>
+              {confirmLabel}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

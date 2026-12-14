@@ -23,6 +23,7 @@ type Ticket = {
   assigneeId: string | null;
   featureId: string | null;
   projectId: string;
+  number: number;
 };
 type Message = { id: string; body: string; internal?: boolean; authorId: string };
 
@@ -231,10 +232,15 @@ describe("tickets", () => {
       body: JSON.stringify({ assigneeId: member.id }),
     });
     expect(assigned.status).toBe(200);
-    expect(((await assigned.json()) as { ticket: Ticket }).ticket).toMatchObject({
+    const assignedBody = (await assigned.json()) as { ticket: Ticket };
+    expect(assignedBody.ticket).toMatchObject({
       status: "assigned",
       assigneeId: member.id,
     });
+    expect(assignedBody.ticket.number).toBeGreaterThan(0);
+    const thread = await app.request(path, { headers: { cookie: member.cookie } });
+    const events = ((await thread.json()) as { events: { body: string }[] }).events;
+    expect(events.some((event) => event.body.includes("Open") && event.body.includes("Assigned"))).toBe(true);
 
     const reassigned = await app.request(path, { headers: { cookie: member.cookie } });
     expect(((await reassigned.json()) as { ticket: Ticket }).ticket).toMatchObject({

@@ -35,7 +35,7 @@
   --destructive: #FF8A70; --destructive-foreground: #14142B; /* 7.6:1 on card */
   --border: #242B37;      --input: #5E697C;               /* 3.2:1 on card */
   --ring: #FFB627;        --ring-halo: transparent;       /* mango 9.9:1 on card */
-  --ink-3: #808A99;       --link: #8F98FF;
+  --ink-3: #A7B0BE;       --link: #8F98FF;
   --hero: #232C9E;        --hero-deep: #1A2178; --on-hero: #D5D8F8; /* 7.8:1 */
   --bar: #0B0D12;
 }

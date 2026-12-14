@@ -50,6 +50,13 @@
       "when": 1797220826884,
       "tag": "0006_common_sister_grimm",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0007_signal_finish",
+      "breakpoints": true
     }
   ]
 }

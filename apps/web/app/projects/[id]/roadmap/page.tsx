@@ -8,7 +8,7 @@ import { ProjectTabs } from "@/components/project-tabs";
 import { Badge } from "@/components/ui/badge";
 import { ApiError, api } from "@/lib/api";
 import { featureStatusLabel, formatDay, type Feature, type RoadmapColumn } from "@/lib/features";
-import { barDate, buildTimeline, localDay, monthLabel, timelinePercent } from "@/lib/overview";
+import { barDate, buildTimeline, localDay, monthLabel, releaseHorizon, timelinePercent, type HorizonName } from "@/lib/overview";
 import { releaseStatusLabel, type Release } from "@/lib/releases";
 
 export default function ProjectRoadmapPage() {
@@ -66,6 +66,7 @@ export default function ProjectRoadmapPage() {
       <p className="mt-2 max-w-xl text-muted-foreground">Releases in date order. Open a feature to read it.</p>
       {error ? <p className="mt-6 text-sm text-destructive" role="alert">{error}</p> : null}
       {releases === null && !error ? <p className="mt-8 text-sm text-muted-foreground" role="status">Loading roadmap…</p> : null}
+      {timeline ? <HorizonBoard projectId={params.id} groups={timeline.groups} today={today} /> : null}
       {timeline && marks.length > 0 && start && end ? (
         <section aria-label="Release timeline" className="mt-6 overflow-x-auto rounded-[24px] bg-card p-5 lg:p-6">
           <div className="min-w-[36rem]">
@@ -112,7 +113,11 @@ export default function ProjectRoadmapPage() {
                   {release.name ? ` ${release.name}` : ""}
                 </Link>
               </h2>
-              {barDate(release) ? <p className="text-[15px] text-muted-foreground">{formatDay(barDate(release) ?? "")}</p> : null}
+              {barDate(release) ? (
+                <p className="text-[15px] text-muted-foreground">{formatDay(barDate(release) ?? "")}</p>
+              ) : (
+                <p className="text-[15px] text-muted-foreground">No date</p>
+              )}
               {items.length === 0 ? <p className="mt-4 text-[15px] text-muted-foreground">No features on this release yet.</p> : null}
               <ul className="mt-4 grid gap-2">
                 {items.map((feature) => (
@@ -136,6 +141,54 @@ export default function ProjectRoadmapPage() {
           ) : null}
         </ol>
       ) : null}
+    </div>
+  );
+}
+
+const horizonCopy: Record<HorizonName, { title: string; hint: string }> = {
+  now: { title: "Now", hint: "Due within three weeks, or already due." },
+  next: { title: "Next", hint: "Dated within the next three months." },
+  later: { title: "Later", hint: "Further out, or not dated yet." },
+};
+
+function HorizonBoard({
+  projectId,
+  groups,
+  today,
+}: {
+  projectId: string;
+  groups: { release: Release; features: Feature[] }[];
+  today: string;
+}) {
+  const lanes: Record<HorizonName, { release: Release; features: Feature[] }[]> = { now: [], next: [], later: [] };
+  for (const group of groups) {
+    const bucket = releaseHorizon(group.release, today);
+    if (bucket === "shipped") continue;
+    lanes[bucket].push(group);
+  }
+  return (
+    <div className="mt-6 grid gap-4 lg:grid-cols-3">
+      {(Object.keys(horizonCopy) as HorizonName[]).map((name) => (
+        <section key={name} aria-labelledby={`horizon-${name}`} className="rounded-[24px] bg-card p-5">
+          <h2 id={`horizon-${name}`} className="font-display text-[26px] font-bold">
+            {horizonCopy[name].title}
+          </h2>
+          <p className="text-[14px] text-muted-foreground">{horizonCopy[name].hint}</p>
+          {lanes[name].length === 0 ? <p className="mt-4 text-[15px] text-muted-foreground">Nothing here.</p> : null}
+          <ul className="mt-4 grid gap-3">
+            {lanes[name].map(({ release, features: items }) => (
+              <li key={release.id} className="rounded-2xl bg-muted p-3">
+                <Link href={`/projects/${projectId}/releases/${release.id}`} className="font-display text-[18px] font-bold hover:underline">
+                  {release.version}
+                  {release.name ? ` ${release.name}` : ""}
+                </Link>
+                <p className="text-[13px] text-ink-3">{release.releaseDate ? formatDay(release.releaseDate) : "No date"}</p>
+                <p className="text-[13px] text-muted-foreground">{items.length === 1 ? "1 feature" : `${items.length} features`}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

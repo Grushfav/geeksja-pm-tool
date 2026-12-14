@@ -1,5 +1,5 @@
-import { features, projects } from "@geeksja/db";
-import { and, eq } from "drizzle-orm";
+import { features, projects, releaseFeatures, releases } from "@geeksja/db";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
@@ -14,6 +14,7 @@ const moveSchema = z.object({
   featureId: z.string().trim(),
   status: z.enum(featureStatuses),
   index: z.number().int().min(0, "That place on the board is not valid.").max(500),
+  releaseId: z.string().trim().nullable().optional(),
 });
 
 export function registerBoard(app: Hono<Authed>, db: Database, notifier: Notifier) {
@@ -37,13 +38,32 @@ export function registerBoard(app: Hono<Authed>, db: Database, notifier: Notifie
     const parsed = moveSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid move." }, 400);
     if (!UUID_RE.test(parsed.data.featureId)) return c.json({ error: "Feature not found." }, 404);
+    const releaseId = parsed.data.releaseId;
+    if (releaseId !== undefined && releaseId !== null && !UUID_RE.test(releaseId)) {
+      return c.json({ error: "Release not found." }, 404);
+    }
+    if (releaseId) {
+      const found = await db
+        .select({ id: releases.id })
+        .from(releases)
+        .where(and(eq(releases.id, releaseId), eq(releases.projectId, visible.project.id), isNull(releases.archivedAt)))
+        .limit(1);
+      if (!found[0]) return c.json({ error: "Release not found." }, 404);
+    }
 
     const current = await db
       .select({ status: features.status })
       .from(features)
       .where(and(eq(features.id, parsed.data.featureId), eq(features.projectId, visible.project.id)))
       .limit(1);
-    const moved = await moveCard(db, visible.project.id, parsed.data.featureId, parsed.data.status, parsed.data.index);
+    const moved = await moveCard(
+      db,
+      visible.project.id,
+      parsed.data.featureId,
+      parsed.data.status,
+      parsed.data.index,
+      releaseId,
+    );
     if (!moved) return c.json({ error: "Feature not found." }, 404);
     await db.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, visible.project.id));
     if (current[0] && current[0].status !== parsed.data.status) {
@@ -66,6 +86,7 @@ async function moveCard(
   featureId: string,
   status: (typeof featureStatuses)[number],
   index: number,
+  releaseId?: string | null,
 ) {
   const rows = await db
     .select({
@@ -115,6 +136,10 @@ async function moveCard(
           })
           .where(and(eq(features.id, item.id), eq(features.projectId, projectId)));
       }
+    }
+    if (releaseId !== undefined) {
+      await tx.delete(releaseFeatures).where(eq(releaseFeatures.featureId, featureId));
+      if (releaseId) await tx.insert(releaseFeatures).values({ releaseId, featureId });
     }
   });
   return true;

@@ -1,5 +1,5 @@
 import { notificationPreferences, notifications, pushSubscriptions } from "@geeksja/db";
-import { and, count, desc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, like, or, type SQL } from "drizzle-orm";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { readJson, UUID_RE, type SessionVariables } from "./access";
@@ -19,6 +19,11 @@ const preferenceFields = [
   "ticketsPush",
   "releasesInApp",
   "releasesPush",
+  "featuresEmail",
+  "updatesEmail",
+  "commentsEmail",
+  "ticketsEmail",
+  "releasesEmail",
 ] as const;
 
 const preferenceSchema = z
@@ -33,6 +38,11 @@ const preferenceSchema = z
     ticketsPush: z.boolean().optional(),
     releasesInApp: z.boolean().optional(),
     releasesPush: z.boolean().optional(),
+    featuresEmail: z.boolean().optional(),
+    updatesEmail: z.boolean().optional(),
+    commentsEmail: z.boolean().optional(),
+    ticketsEmail: z.boolean().optional(),
+    releasesEmail: z.boolean().optional(),
   })
   .refine((value) => preferenceFields.some((field) => value[field] !== undefined), {
     message: "Provide a preference to update.",
@@ -61,6 +71,11 @@ const defaults = {
   ticketsPush: true,
   releasesInApp: true,
   releasesPush: true,
+  featuresEmail: true,
+  updatesEmail: true,
+  commentsEmail: true,
+  ticketsEmail: true,
+  releasesEmail: true,
 };
 
 export function registerNotifications(
@@ -82,10 +97,14 @@ export function registerNotifications(
   app.get("/api/notifications", async (c) => {
     const limit = listLimit(c.req.query("limit"));
     const unread = c.req.query("unread") === "1" || c.req.query("unread") === "true";
+    const mention = c.req.query("mention") === "1" || c.req.query("mention") === "true";
     const userId = c.get("userId");
-    const where = unread
-      ? and(eq(notifications.userId, userId), isNull(notifications.readAt))
-      : eq(notifications.userId, userId);
+    const where = inboxWhere(userId, {
+      unread,
+      mention,
+      projectId: c.req.query("project"),
+      category: c.req.query("type"),
+    });
     const rows = await db
       .select()
       .from(notifications)
@@ -239,7 +258,37 @@ async function loadPreferences(db: Database, userId: string) {
     ticketsPush: row.ticketsPush,
     releasesInApp: row.releasesInApp,
     releasesPush: row.releasesPush,
+    featuresEmail: row.featuresEmail,
+    updatesEmail: row.updatesEmail,
+    commentsEmail: row.commentsEmail,
+    ticketsEmail: row.ticketsEmail,
+    releasesEmail: row.releasesEmail,
   };
+}
+
+const categoryTypes: Record<string, string[]> = {
+  features: ["feature.status", "feature.assigned"],
+  updates: ["feature.update"],
+  comments: ["comment.created"],
+  tickets: ["ticket.created", "ticket.assigned", "ticket.status", "ticket.message"],
+  releases: ["release.published"],
+};
+
+function inboxWhere(
+  userId: string,
+  filter: { unread: boolean; mention: boolean; projectId: string | undefined; category: string | undefined },
+) {
+  const parts: SQL[] = [eq(notifications.userId, userId)];
+  if (filter.unread) parts.push(isNull(notifications.readAt));
+  if (filter.mention) parts.push(inArray(notifications.type, ["comment.created", "ticket.message"]));
+  if (filter.projectId && UUID_RE.test(filter.projectId)) {
+    parts.push(
+      or(like(notifications.link, `/projects/${filter.projectId}/%`), eq(notifications.link, `/projects/${filter.projectId}`))!,
+    );
+  }
+  const types = filter.category ? categoryTypes[filter.category] : undefined;
+  if (types) parts.push(inArray(notifications.type, types));
+  return and(...parts);
 }
 
 function listLimit(value: string | undefined) {

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatWhen } from "@/lib/projects";
-import type { Ticket, TicketMessage } from "@/lib/tickets";
+import { featureCode, type Ticket, type TicketEvent, type TicketMessage } from "@/lib/tickets";
 import { cn } from "@/lib/utils";
 
 const accept = "image/png,image/jpeg,image/webp,image/gif,application/pdf,text/plain";
@@ -12,6 +12,7 @@ const accept = "image/png,image/jpeg,image/webp,image/gif,application/pdf,text/p
 export function TicketThread({
   ticket,
   messages,
+  events = [],
   staff,
   replyName = null,
   pending,
@@ -21,6 +22,7 @@ export function TicketThread({
 }: {
   ticket: Ticket;
   messages: TicketMessage[];
+  events?: TicketEvent[];
   staff: boolean;
   replyName?: string | null;
   pending: boolean;
@@ -52,8 +54,16 @@ export function TicketThread({
           </p>
           <p className="mt-2 text-[16px] leading-relaxed break-words whitespace-pre-wrap">{ticket.body}</p>
         </li>
-        {shown.length === 0 ? <li className="text-[15px] text-muted-foreground">No replies yet.</li> : null}
-        {shown.map((message) => {
+        {shown.length === 0 && events.length === 0 ? <li className="text-[15px] text-muted-foreground">No replies yet.</li> : null}
+        {threadItems(shown, events).map((item) => {
+          if (item.kind === "event") {
+            return (
+              <li key={item.id} className="px-4 py-1 text-center text-[13px] text-ink-3">
+                {item.body} · {formatWhen(item.createdAt)}
+              </li>
+            );
+          }
+          const message = item.message;
           const note = message.internal === true;
           const reply = !note && message.authorId !== ticket.authorId;
           return (
@@ -253,6 +263,23 @@ function TicketComposer({
         </div>
       </div>
     </div>
+  );
+}
+
+function threadItems(messages: TicketMessage[], events: TicketEvent[]) {
+  const rows: ({ kind: "message"; id: string; createdAt: string; message: TicketMessage } | ({ kind: "event" } & TicketEvent))[] = [
+    ...messages.map((message) => ({ kind: "message" as const, id: message.id, createdAt: message.createdAt, message })),
+    ...events.map((event) => ({ kind: "event" as const, ...event })),
+  ];
+  return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+export function FeatureChip({ number, title }: { number: number | null; title: string }) {
+  return (
+    <span className="inline-flex h-8 items-center gap-2 rounded-full bg-muted px-3 text-[13px] font-bold">
+      {number ? <span className="text-primary">{featureCode(number)}</span> : null}
+      <span className="max-w-[16rem] truncate font-semibold">{title}</span>
+    </span>
   );
 }
 

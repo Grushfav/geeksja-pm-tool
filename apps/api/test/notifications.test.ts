@@ -5,6 +5,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import type { Database } from "../src/db";
+import type { EmailMessage } from "../src/email";
 import { clientMayReceive, guardNotify } from "../src/notify";
 import { migrationsFolder } from "../src/paths";
 import { createMemoryBucket } from "../src/storage";
@@ -31,6 +32,7 @@ let sharedId: string;
 let internalId: string;
 let vapid: VapidKeys;
 const pushes: { endpoint: string; payload: string }[] = [];
+const sentMail: EmailMessage[] = [];
 
 async function sendPush(request: PushRequest) {
   if (request.endpoint.endsWith("/boom")) throw new Error("push service down");
@@ -56,8 +58,8 @@ beforeAll(async () => {
     adminEmails: ["owner-notes@geeksja.com"],
     sendPush,
   };
-  dbApp = createApp(base);
-  pushApp = createApp({ ...base, vapid });
+  dbApp = createApp({ ...base, emails: sentMail });
+  pushApp = createApp({ ...base, vapid, emails: sentMail });
   ada = await signUp("ada-notes@geeksja.com", "member", "Ada");
   bea = await signUp("bea-notes@geeksja.com", "member", "Bea");
   cyd = await signUp("cyd-notes@geeksja.com", "member", "Cyd");
@@ -68,6 +70,9 @@ beforeAll(async () => {
   internalId = await createProject(ada.cookie, "Internal hub", "internal");
   await grantAccess(database, sharedId, viewer.id, ada.id);
   await grantAccess(database, sharedId, other.id, ada.id);
+  await grantAccess(database, sharedId, bea.id, ada.id);
+  await grantAccess(database, sharedId, cyd.id, ada.id);
+  await grantAccess(database, internalId, bea.id, ada.id);
 });
 
 afterAll(async () => {
@@ -188,13 +193,14 @@ describe("notification rules", () => {
       body: JSON.stringify({ status: "testing" }),
     });
     expect(response.status).toBe(200);
-    for (const person of [bea, cyd, owner, viewer, other]) {
+    for (const person of [bea, cyd, viewer, other]) {
       const hit = matching((await notes(person.cookie)).notifications, "feature.status", featureId);
       expect(hit, person.id).toHaveLength(1);
       expect(hit[0]?.title).toContain("Testing");
       expect(hit[0]?.link).toBe(`/projects/${sharedId}/features/${featureId}`);
     }
     expect(matching((await notes(ada.cookie)).notifications, "feature.status", featureId)).toHaveLength(0);
+    expect(matching((await notes(owner.cookie)).notifications, "feature.status", featureId)).toHaveLength(0);
   });
 
   it("hides an internal feature status change from clients", async () => {
@@ -205,12 +211,52 @@ describe("notification rules", () => {
       body: JSON.stringify({ status: "development" }),
     });
     expect(response.status).toBe(200);
-    for (const person of [bea, cyd, owner]) {
-      expect(matching((await notes(person.cookie)).notifications, "feature.status", featureId)).toHaveLength(1);
-    }
-    for (const person of [viewer, other, ada]) {
+    expect(matching((await notes(bea.cookie)).notifications, "feature.status", featureId)).toHaveLength(1);
+    for (const person of [cyd, owner, viewer, other, ada]) {
       expect(matching((await notes(person.cookie)).notifications, "feature.status", featureId)).toHaveLength(0);
     }
+  });
+
+  it("emails people on the project and can filter the inbox", async () => {
+    sentMail.length = 0;
+    const off = await dbApp.request("/api/notification-preferences", {
+      method: "PUT",
+      headers: jsonHeaders(cyd.cookie),
+      body: JSON.stringify({ featuresEmail: false }),
+    });
+    expect(off.status).toBe(200);
+    const featureId = await createFeature(ada.cookie, sharedId, "Members only mail");
+    const changed = await dbApp.request(`/api/projects/${sharedId}/features/${featureId}`, {
+      method: "PATCH",
+      headers: jsonHeaders(ada.cookie),
+      body: JSON.stringify({ status: "testing" }),
+    });
+    expect(changed.status).toBe(200);
+    const tos = sentMail.map((message) => message.to);
+    expect(tos).toContain("bea-notes@geeksja.com");
+    expect(tos).not.toContain("cyd-notes@geeksja.com");
+    expect(tos).not.toContain("owner-notes@geeksja.com");
+    expect(sentMail.some((message) => message.subject.includes("Testing") && message.text.includes(sharedId))).toBe(true);
+
+    const byProject = await dbApp.request(`/api/notifications?type=features&project=${sharedId}`, {
+      headers: { cookie: bea.cookie },
+    });
+    expect(byProject.status).toBe(200);
+    const projectNotes = (await byProject.json()) as { notifications: Note[] };
+    expect(matching(projectNotes.notifications, "feature.status", featureId)).toHaveLength(1);
+    expect(projectNotes.notifications.every((item) => (item.link ?? "").includes(sharedId))).toBe(true);
+
+    const mentions = await dbApp.request(`/api/notifications?mention=1&project=${sharedId}`, {
+      headers: { cookie: bea.cookie },
+    });
+    const mentionNotes = (await mentions.json()) as { notifications: Note[] };
+    expect(matching(mentionNotes.notifications, "feature.status", featureId)).toHaveLength(0);
+
+    await dbApp.request("/api/notification-preferences", {
+      method: "PUT",
+      headers: jsonHeaders(cyd.cookie),
+      body: JSON.stringify({ featuresEmail: true }),
+    });
   });
 
   it("notifies a board move only when the column changes", async () => {
@@ -337,7 +383,7 @@ describe("notification rules", () => {
     expect(matching((await notes(viewer.cookie)).notifications, "comment.created", hidden)).toHaveLength(0);
   });
 
-  it("notifies staff when a ticket is opened, and never another client", async () => {
+  it("notifies people on the project when a ticket is opened, not the author", async () => {
     const opened = await dbApp.request(`/api/projects/${sharedId}/tickets`, {
       method: "POST",
       headers: jsonHeaders(viewer.cookie),
@@ -345,13 +391,14 @@ describe("notification rules", () => {
     });
     expect(opened.status).toBe(201);
     const ticketId = ((await opened.json()) as { ticket: { id: string } }).ticket.id;
-    for (const person of [ada, bea, cyd, owner]) {
+    for (const person of [ada, bea, cyd]) {
       const hit = matching((await notes(person.cookie)).notifications, "ticket.created", ticketId);
       expect(hit, person.id).toHaveLength(1);
       expect(hit[0]?.link).toBe(`/projects/${sharedId}/tickets/${ticketId}`);
     }
+    expect(matching((await notes(owner.cookie)).notifications, "ticket.created", ticketId)).toHaveLength(0);
     expect(matching((await notes(viewer.cookie)).notifications, "ticket.created", ticketId)).toHaveLength(0);
-    expect(matching((await notes(other.cookie)).notifications, "ticket.created", ticketId)).toHaveLength(0);
+    expect(matching((await notes(other.cookie)).notifications, "ticket.created", ticketId)).toHaveLength(1);
 
     const internal = await dbApp.request(`/api/projects/${internalId}/tickets`, {
       method: "POST",
@@ -360,8 +407,9 @@ describe("notification rules", () => {
     });
     expect(internal.status).toBe(201);
     const internalTicket = ((await internal.json()) as { ticket: { id: string } }).ticket.id;
-    for (const person of [bea, cyd, owner]) {
-      expect(matching((await notes(person.cookie)).notifications, "ticket.created", internalTicket)).toHaveLength(1);
+    expect(matching((await notes(bea.cookie)).notifications, "ticket.created", internalTicket)).toHaveLength(1);
+    for (const person of [cyd, owner]) {
+      expect(matching((await notes(person.cookie)).notifications, "ticket.created", internalTicket)).toHaveLength(0);
     }
     for (const person of [ada, viewer, other]) {
       expect(matching((await notes(person.cookie)).notifications, "ticket.created", internalTicket)).toHaveLength(0);
@@ -710,6 +758,7 @@ describe("notification rules", () => {
 
   it("still accepts the ticket when push delivery throws", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await grantAccess(database, sharedId, owner.id, ada.id);
     await pushApp.request("/api/push/subscriptions", {
       method: "POST",
       headers: jsonHeaders(owner.cookie),

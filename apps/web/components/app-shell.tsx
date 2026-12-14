@@ -18,8 +18,22 @@ function current(href: string, pathname: string) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const { data } = authClient.useSession();
   const signedIn = Boolean(data?.user);
+  const bare =
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
+    pathname.startsWith("/invite/");
+  if (bare) {
+    return (
+      <main id="content" tabIndex={-1} className="min-h-screen outline-none">
+        {children}
+      </main>
+    );
+  }
 
   return (
     <>

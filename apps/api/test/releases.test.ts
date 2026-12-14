@@ -9,6 +9,7 @@ import { migrationsFolder } from "../src/paths";
 import { generateReleaseNotes } from "../src/release-notes";
 import { createMemoryBucket } from "../src/storage";
 import { bytesToBase64Url, generateVapidKeys, type PushRequest } from "../src/web-push";
+import { grantAccess, openSession } from "./account";
 
 const appUrl = "http://localhost";
 const secret = "test-secret-test-secret-test-secret";
@@ -30,6 +31,7 @@ type Note = { type: string; title: string; link: string | null };
 let dbApp: ReturnType<typeof createApp>;
 let pushApp: ReturnType<typeof createApp>;
 let clientDb: PGlite;
+let database: Database;
 let ada: Session;
 let bea: Session;
 let client: Session;
@@ -46,10 +48,11 @@ async function sendPush(request: PushRequest) {
 beforeAll(async () => {
   clientDb = new PGlite();
   const db = drizzle(clientDb, { schema });
+  database = db as unknown as Database;
   await migrate(db, { migrationsFolder });
   const keys = await generateVapidKeys();
   const base = {
-    db: db as unknown as Database,
+    db: database,
     store: createMemoryBucket(),
     appUrl,
     secret,
@@ -63,29 +66,16 @@ beforeAll(async () => {
   client = await signUp("client-release@geeksja.com", "client", "Client");
   sharedId = await createProject(ada.cookie, "Shared hub", "shared");
   internalId = await createProject(ada.cookie, "Internal hub", "internal");
+  await grantAccess(database, sharedId, client.id, ada.id);
 });
 
 afterAll(async () => {
   await clientDb.close();
 });
 
-function cookieHeader(response: Response) {
-  const cookies = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
-  return cookies.map((cookie) => cookie.split(";")[0]).join("; ");
-}
-
 async function signUp(email: string, role: "member" | "client", name: string) {
-  const response = await dbApp.request("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: appUrl },
-    body: JSON.stringify({ email, password: "password123", name, role }),
-  });
-  const body = (await response.json()) as { user?: { id?: string } };
-  expect(response.status, JSON.stringify(body)).toBe(200);
-  const cookie = cookieHeader(response);
-  const session = await dbApp.request("/api/auth/get-session", { headers: { cookie, origin: appUrl } });
-  const sessionBody = (await session.json()) as { user: { id: string } };
-  return { cookie, id: sessionBody.user.id };
+  const session = await openSession(dbApp, database, email, role, name, ["owner-release@geeksja.com"]);
+  return { cookie: session.cookie, id: session.id };
 }
 
 function jsonHeaders(cookie?: string) {

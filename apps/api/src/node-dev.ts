@@ -87,6 +87,12 @@ const app = createApp({
     VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
     VAPID_SUBJECT: process.env.VAPID_SUBJECT,
   }),
+  email: {
+    apiUrl: process.env.EMAIL_API_URL || "https://email-api-gateway.grushfav.workers.dev",
+    apiKey: process.env.EMAIL_API_KEY,
+    from: process.env.EMAIL_FROM || "gavin@geeksja.com",
+    fromName: process.env.EMAIL_FROM_NAME || "GeeksJA Hub",
+  },
 });
 
 const port = Number(process.env.PORT ?? 8787);

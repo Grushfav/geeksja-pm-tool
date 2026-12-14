@@ -108,7 +108,7 @@ export function registerReleases(
   });
 
   app.post("/api/projects/:projectId/releases/notes", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to draft release notes." }, 403);
@@ -126,7 +126,7 @@ export function registerReleases(
   });
 
   app.get("/api/projects/:projectId/releases", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     const rows = await db
       .select({ release: releases, authorName: users.name })
@@ -145,7 +145,7 @@ export function registerReleases(
   });
 
   app.post("/api/projects/:projectId/releases", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to add releases." }, 403);
@@ -201,7 +201,7 @@ export function registerReleases(
   });
 
   app.get("/api/projects/:projectId/releases/:releaseId", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     const detail = await loadRelease(db, visible.project.id, c.req.param("releaseId"), c.get("role"));
     if (!detail) return c.json({ error: "Release not found." }, 404);
@@ -209,7 +209,7 @@ export function registerReleases(
   });
 
   app.patch("/api/projects/:projectId/releases/:releaseId", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to change releases." }, 403);
@@ -283,7 +283,7 @@ export function registerReleases(
   });
 
   app.delete("/api/projects/:projectId/releases/:releaseId", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to delete releases." }, 403);

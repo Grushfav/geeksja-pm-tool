@@ -18,7 +18,7 @@ const moveSchema = z.object({
 
 export function registerBoard(app: Hono<Authed>, db: Database, notifier: Notifier) {
   app.get("/api/projects/:projectId/board", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     return c.json({
       project: { id: visible.project.id, name: visible.project.name, visibility: visible.project.visibility },
@@ -27,7 +27,7 @@ export function registerBoard(app: Hono<Authed>, db: Database, notifier: Notifie
   });
 
   app.post("/api/projects/:projectId/board/moves", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to move cards." }, 403);

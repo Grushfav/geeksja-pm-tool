@@ -1,5 +1,6 @@
 import {
   attachments,
+  projectMembers,
   projects,
   users,
   type projectStatus,
@@ -9,9 +10,13 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
-import { blankToNull, findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
+import { insertCredentialUser } from "./accounts";
+import { blankToNull, clientIsMember, findVisibleProject, readJson, UUID_RE, type SessionVariables } from "./access";
 import { createAuth, trustedOrigins, type Auth } from "./auth";
 import type { Database } from "./db";
+import { deliverEmail, type EmailGateway, type EmailMessage } from "./email";
+import { registerInvites } from "./invites";
+import { passwordProblem } from "./passwords";
 import { canWriteProjects, normalizeRole } from "./roles";
 import type { ObjectStore } from "./storage";
 import { registerBoard } from "./board";
@@ -63,10 +68,21 @@ export type AppOptions = {
   adminEmails: string[];
   vapid?: VapidKeys | null;
   sendPush?: (request: PushRequest) => Promise<number>;
+  email?: EmailGateway;
+  emails?: EmailMessage[];
 };
 
 export function createApp(options: AppOptions) {
-  const auth = createAuth(options);
+  const email: EmailGateway = {
+    apiUrl: options.email?.apiUrl || "https://email-api-gateway.grushfav.workers.dev",
+    apiKey: options.email?.apiKey,
+    from: options.email?.from || "gavin@geeksja.com",
+    fromName: options.email?.fromName || "GeeksJA Hub",
+  };
+  const auth = createAuth({
+    ...options,
+    sendEmail: (message) => deliverEmail(email, message, options.emails).then(() => undefined),
+  });
   const origins = trustedOrigins(options.appUrl);
   const app = new Hono<{ Variables: Variables }>();
 
@@ -89,8 +105,18 @@ export function createApp(options: AppOptions) {
 
   app.get("/api/health", (c) => c.json({ ok: true, service: "geeksja-hub-api" }));
 
-  app.on(["GET", "POST"], "/api/auth/*", (c) => {
-    const rewritten = rewriteAuthRequest(c.req.raw, options.appUrl, origins);
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+    const pathname = new URL(c.req.url).pathname;
+    let request = c.req.raw;
+    if (c.req.method === "POST" && pathname.endsWith("/sign-up/email")) {
+      return bootstrapOrReject(request, options, auth);
+    }
+    if (c.req.method === "POST" && pathname.endsWith("/reset-password")) {
+      const checked = await guardResetPassword(request);
+      if (checked instanceof Response) return checked;
+      request = checked;
+    }
+    const rewritten = rewriteAuthRequest(request, options.appUrl, origins);
     if (rewritten instanceof Response) return rewritten;
     return auth.handler(rewritten);
   });
@@ -101,13 +127,21 @@ export function createApp(options: AppOptions) {
 
   app.get("/api/projects", async (c) => {
     const role = c.get("role");
-    const rows = await options.db
+    const base = options.db
       .select({ project: projects, ownerName: users.name })
       .from(projects)
-      .innerJoin(users, eq(projects.ownerId, users.id))
-      .where(role === "client" ? eq(projects.visibility, "shared") : undefined)
-      .orderBy(desc(projects.updatedAt))
-      .limit(100);
+      .innerJoin(users, eq(projects.ownerId, users.id));
+    const rows =
+      role === "client"
+        ? await base
+            .innerJoin(
+              projectMembers,
+              and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, c.get("userId"))),
+            )
+            .where(eq(projects.visibility, "shared"))
+            .orderBy(desc(projects.updatedAt))
+            .limit(100)
+        : await base.orderBy(desc(projects.updatedAt)).limit(100);
     return c.json({ projects: rows.map((row) => serializeProject(row.project, row.ownerName)) });
   });
 
@@ -147,7 +181,7 @@ export function createApp(options: AppOptions) {
   });
 
   app.get("/api/projects/:id", async (c) => {
-    const project = await findVisibleProject(options.db, c.req.param("id"), c.get("role"));
+    const project = await findVisibleProject(options.db, c.req.param("id"), c.get("role"), c.get("userId"));
     if (!project) return c.json({ error: "Project not found." }, 404);
     const files = await options.db
       .select()
@@ -164,7 +198,7 @@ export function createApp(options: AppOptions) {
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to change projects." }, 403);
     }
-    const existing = await findVisibleProject(options.db, c.req.param("id"), c.get("role"));
+    const existing = await findVisibleProject(options.db, c.req.param("id"), c.get("role"), c.get("userId"));
     if (!existing) return c.json({ error: "Project not found." }, 404);
     const body = await readJson(c.req.raw);
     if (body instanceof Response) return body;
@@ -190,7 +224,7 @@ export function createApp(options: AppOptions) {
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to delete projects." }, 403);
     }
-    const existing = await findVisibleProject(options.db, c.req.param("id"), c.get("role"));
+    const existing = await findVisibleProject(options.db, c.req.param("id"), c.get("role"), c.get("userId"));
     if (!existing) return c.json({ error: "Project not found." }, 404);
     const files = await options.db
       .select({ key: attachments.key })
@@ -218,7 +252,7 @@ export function createApp(options: AppOptions) {
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to add files." }, 403);
     }
-    const existing = await findVisibleProject(options.db, c.req.param("id"), c.get("role"));
+    const existing = await findVisibleProject(options.db, c.req.param("id"), c.get("role"), c.get("userId"));
     if (!existing) return c.json({ error: "Project not found." }, 404);
     const length = Number(c.req.header("content-length") ?? "0");
     if (Number.isFinite(length) && length > MAX_UPLOAD_BYTES + 64 * 1024) {
@@ -272,6 +306,9 @@ export function createApp(options: AppOptions) {
     if (c.get("role") === "client" && row.visibility !== "shared") {
       return c.json({ error: "File not found." }, 404);
     }
+    if (c.get("role") === "client" && !(await clientIsMember(options.db, row.attachment.projectId, c.get("userId")))) {
+      return c.json({ error: "File not found." }, 404);
+    }
     if (row.attachment.ticketId) {
       const allowed = await ticketFileVisible(options.db, row.attachment.ticketId, c.get("role"), c.get("userId"));
       if (!allowed) return c.json({ error: "File not found." }, 404);
@@ -293,6 +330,7 @@ export function createApp(options: AppOptions) {
     vapid,
     sendPush: options.sendPush ?? sendWebPush,
   });
+  registerInvites(app, options.db, auth, { appUrl: options.appUrl, adminEmails: options.adminEmails, email, emails: options.emails });
   registerTracker(app, options.db, guard, notifier);
   registerBoard(app, options.db, notifier);
   registerTickets(app, options.db, options.store, guard, notifier);
@@ -308,6 +346,51 @@ async function requireUser(c: Context<{ Variables: Variables }>, next: () => Pro
   c.set("userId", session.user.id);
   c.set("role", normalizeRole(session.user.role));
   await next();
+}
+
+async function bootstrapOrReject(request: Request, options: AppOptions, auth: Auth) {
+  let payload: { email?: unknown; password?: unknown; name?: unknown };
+  try {
+    payload = (await request.json()) as { email?: unknown; password?: unknown; name?: unknown };
+  } catch {
+    return Response.json({ error: "Expected JSON." }, { status: 400 });
+  }
+  const email = String(payload.email ?? "").trim().toLowerCase();
+  const password = String(payload.password ?? "");
+  const name = String(payload.name ?? "").trim();
+  const admins = await options.db.select({ id: users.id }).from(users).where(eq(users.role, "admin")).limit(1);
+  const bootstrap = options.adminEmails.includes(email) && admins.length === 0;
+  if (!bootstrap) {
+    return Response.json({ error: "GeeksJA Hub is invite-only.", code: "INVITE_ONLY" }, { status: 403 });
+  }
+  if (name.length < 2 || password.length < 8 || password.length > 128) {
+    return Response.json({ error: "Name and a password of at least 8 characters are required." }, { status: 400 });
+  }
+  try {
+    await insertCredentialUser(options.db, { email, name, password, role: "admin", emailVerified: true });
+  } catch {
+    return Response.json({ error: "Could not create the admin account." }, { status: 409 });
+  }
+  return auth.api.signInEmail({
+    body: { email, password },
+    headers: request.headers,
+    asResponse: true,
+  });
+}
+
+async function guardResetPassword(request: Request) {
+  const raw = await request.text();
+  let password = "";
+  try {
+    const body = JSON.parse(raw) as { newPassword?: unknown };
+    password = typeof body.newPassword === "string" ? body.newPassword : "";
+  } catch {
+    return Response.json({ error: "Expected JSON." }, { status: 400 });
+  }
+  const problem = passwordProblem(password, "");
+  if (problem) return Response.json({ error: problem, message: problem }, { status: 400 });
+  const headers = new Headers(request.headers);
+  return new Request(request.url, { method: request.method, headers, body: raw });
 }
 
 function rewriteAuthRequest(request: Request, appUrl: string, origins: string[]) {

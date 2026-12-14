@@ -401,12 +401,76 @@ export const attachments = pgTable(
   ],
 );
 
+export const inviteRoles = ["client", "member"] as const;
+export type InviteRole = (typeof inviteRoles)[number];
+
+export const invites = pgTable(
+  "invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    role: text("role").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    note: text("note"),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true, mode: "date" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("invites_token_hash_idx").on(table.tokenHash),
+    index("invites_email_idx").on(table.email),
+    index("invites_pending_idx").on(table.email).where(sql`${table.acceptedAt} is null and ${table.revokedAt} is null`),
+    check("invites_role_check", sql`${table.role} in ('client', 'member')`),
+  ],
+);
+
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    addedBy: text("added_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.userId] }),
+    index("project_members_user_id_idx").on(table.userId),
+  ],
+);
+
+export const inviteProjects = pgTable(
+  "invite_projects",
+  {
+    inviteId: uuid("invite_id")
+      .notNull()
+      .references(() => invites.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.inviteId, table.projectId] }),
+    index("invite_projects_project_id_idx").on(table.projectId),
+  ],
+);
+
 export const usersRelations = relations(users, ({ many, one }) => ({
   sessions: many(sessions),
   accounts: many(accounts),
   projects: many(projects),
   notifications: many(notifications),
   pushSubscriptions: many(pushSubscriptions),
+  projectMemberships: many(projectMembers, { relationName: "memberUser" }),
+  membershipsAdded: many(projectMembers, { relationName: "memberAddedBy" }),
+  invitesSent: many(invites),
   notificationPreference: one(notificationPreferences, {
     fields: [users.id],
     references: [notificationPreferences.userId],
@@ -427,6 +491,32 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   tickets: many(tickets),
   releases: many(releases),
   attachments: many(attachments),
+  members: many(projectMembers),
+  inviteLinks: many(inviteProjects),
+}));
+
+export const invitesRelations = relations(invites, ({ one, many }) => ({
+  inviter: one(users, { fields: [invites.invitedBy], references: [users.id] }),
+  projects: many(inviteProjects),
+}));
+
+export const projectMembersRelations = relations(projectMembers, ({ one }) => ({
+  project: one(projects, { fields: [projectMembers.projectId], references: [projects.id] }),
+  user: one(users, {
+    fields: [projectMembers.userId],
+    references: [users.id],
+    relationName: "memberUser",
+  }),
+  addedByUser: one(users, {
+    fields: [projectMembers.addedBy],
+    references: [users.id],
+    relationName: "memberAddedBy",
+  }),
+}));
+
+export const inviteProjectsRelations = relations(inviteProjects, ({ one }) => ({
+  invite: one(invites, { fields: [inviteProjects.inviteId], references: [invites.id] }),
+  project: one(projects, { fields: [inviteProjects.projectId], references: [projects.id] }),
 }));
 
 export const featuresRelations = relations(features, ({ one, many }) => ({

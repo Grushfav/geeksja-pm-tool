@@ -10,14 +10,18 @@
       "enabled": true
     }
   },
-  // BETTER_AUTH_SECRET is not a var: set it with `wrangler secret put`.
-  // Web Push secrets, also via `wrangler secret put`, are optional:
-  // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
-  // Leave them unset to disable push. Generate a pair with `pnpm vapid:generate`.
-  // Local `wrangler dev` can override APP_URL from apps/api/.dev.vars.
+  // Secrets, set with `wrangler secret put` (never commit a value):
+  // BETTER_AUTH_SECRET
+  // EMAIL_API_KEY — bearer token for the email gateway. Unset means the API logs mail instead of sending.
+  // Optional Web Push secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
+  // Leave the VAPID values unset to disable push. Generate a pair with `pnpm vapid:generate`.
+  // Local `wrangler dev` can override vars from apps/api/.dev.vars.
   "vars": {
     "APP_URL": "https://www.geeksja.com",
-    "ADMIN_EMAILS": "grushfav@gmail.com"
+    "ADMIN_EMAILS": "grushfav@gmail.com",
+    "EMAIL_API_URL": "https://email-api-gateway.grushfav.workers.dev",
+    "EMAIL_FROM": "gavin@geeksja.com",
+    "EMAIL_FROM_NAME": "GeeksJA Hub"
   },
   // Do not commit a database connection string.
   // Local wrangler reads CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.

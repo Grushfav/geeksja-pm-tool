@@ -116,7 +116,7 @@ export function registerTracker(
   });
 
   app.get("/api/projects/:projectId/roadmap", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     const list = (await loadFeatures(db, eq(features.projectId, visible.project.id), c.get("role"))).sort(compareFeatures);
     return c.json({
@@ -129,14 +129,14 @@ export function registerTracker(
   });
 
   app.get("/api/projects/:projectId/updates", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     const updates = await loadProjectUpdates(db, visible.project.id, feedLimit(c));
     return c.json({ updates });
   });
 
   app.get("/api/projects/:projectId/features", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     const statusQuery = c.req.query("status");
     if (statusQuery !== undefined && !isFeatureStatus(statusQuery)) {
@@ -151,7 +151,7 @@ export function registerTracker(
   });
 
   app.post("/api/projects/:projectId/features", async (c) => {
-    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"));
+    const visible = await findVisibleProject(db, c.req.param("projectId"), c.get("role"), c.get("userId"));
     if (!visible) return c.json({ error: "Project not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to add features." }, 403);
@@ -195,7 +195,7 @@ export function registerTracker(
   });
 
   app.get("/api/projects/:projectId/features/:featureId", async (c) => {
-    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"));
+    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"), c.get("userId"));
     if (!loaded) return c.json({ error: "Feature not found." }, 404);
     const updates = await loadFeatureUpdates(db, loaded.feature.id);
     const thread = await loadComments(db, loaded.feature.id, updates.map((update) => update.id));
@@ -208,7 +208,7 @@ export function registerTracker(
   });
 
   app.patch("/api/projects/:projectId/features/:featureId", async (c) => {
-    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"));
+    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"), c.get("userId"));
     if (!loaded) return c.json({ error: "Feature not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to change features." }, 403);
@@ -259,7 +259,7 @@ export function registerTracker(
   });
 
   app.delete("/api/projects/:projectId/features/:featureId", async (c) => {
-    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"));
+    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"), c.get("userId"));
     if (!loaded) return c.json({ error: "Feature not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to delete features." }, 403);
@@ -270,7 +270,7 @@ export function registerTracker(
   });
 
   app.post("/api/projects/:projectId/features/:featureId/updates", async (c) => {
-    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"));
+    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"), c.get("userId"));
     if (!loaded) return c.json({ error: "Feature not found." }, 404);
     if (!canWriteProjects(c.get("role"))) {
       return c.json({ error: "You don't have permission to post updates." }, 403);
@@ -332,7 +332,7 @@ export function registerTracker(
   });
 
   app.post("/api/projects/:projectId/features/:featureId/comments", async (c) => {
-    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"));
+    const loaded = await loadFeature(db, c.req.param("projectId"), c.req.param("featureId"), c.get("role"), c.get("userId"));
     if (!loaded) return c.json({ error: "Feature not found." }, 404);
     const body = await readJson(c.req.raw);
     if (body instanceof Response) return body;
@@ -373,7 +373,7 @@ export function registerTracker(
   });
 
   app.patch("/api/comments/:commentId", async (c) => {
-    const found = await findComment(db, c.req.param("commentId"), c.get("role"));
+    const found = await findComment(db, c.req.param("commentId"), c.get("role"), c.get("userId"));
     if (!found) return c.json({ error: "Comment not found." }, 404);
     if (found.comment.authorId !== c.get("userId")) {
       return c.json({ error: "You can only edit your own comment." }, 403);
@@ -391,7 +391,7 @@ export function registerTracker(
   });
 
   app.delete("/api/comments/:commentId", async (c) => {
-    const found = await findComment(db, c.req.param("commentId"), c.get("role"));
+    const found = await findComment(db, c.req.param("commentId"), c.get("role"), c.get("userId"));
     if (!found) return c.json({ error: "Comment not found." }, 404);
     if (found.comment.authorId !== c.get("userId") && c.get("role") !== "admin") {
       return c.json({ error: "You don't have permission to delete this comment." }, 403);
@@ -563,8 +563,14 @@ async function releaseRef(db: Database, featureId: string, role: UserRole) {
   return refs.get(featureId) ?? null;
 }
 
-async function loadFeature(db: Database, projectId: string, featureId: string, role: SessionVariables["role"]) {
-  const visible = await findVisibleProject(db, projectId, role);
+async function loadFeature(
+  db: Database,
+  projectId: string,
+  featureId: string,
+  role: SessionVariables["role"],
+  userId: string,
+) {
+  const visible = await findVisibleProject(db, projectId, role, userId);
   if (!visible || !UUID_RE.test(featureId)) return null;
   const rows = await db
     .select({ feature: features, assigneeName: assigneeUser.name })
@@ -650,7 +656,13 @@ async function insertComment(
 }
 
 async function findUpdate(db: Database, c: Context<Authed>) {
-  const loaded = await loadFeature(db, c.req.param("projectId") ?? "", c.req.param("featureId") ?? "", c.get("role"));
+  const loaded = await loadFeature(
+    db,
+    c.req.param("projectId") ?? "",
+    c.req.param("featureId") ?? "",
+    c.get("role"),
+    c.get("userId"),
+  );
   if (!loaded) return c.json({ error: "Feature not found." }, 404);
   const updateId = c.req.param("updateId") ?? "";
   if (!UUID_RE.test(updateId)) return c.json({ error: "Update not found." }, 404);
@@ -665,7 +677,7 @@ async function findUpdate(db: Database, c: Context<Authed>) {
   return { update: row.update, authorName: row.authorName, featureTitle: loaded.feature.title };
 }
 
-async function findComment(db: Database, commentId: string, role: SessionVariables["role"]) {
+async function findComment(db: Database, commentId: string, role: SessionVariables["role"], userId: string) {
   if (!UUID_RE.test(commentId)) return null;
   const rows = await db
     .select({ comment: comments, authorName: users.name })
@@ -677,7 +689,7 @@ async function findComment(db: Database, commentId: string, role: SessionVariabl
   if (!row) return null;
   const projectId = await projectIdForComment(db, row.comment);
   if (!projectId) return null;
-  const visible = await findVisibleProject(db, projectId, role);
+  const visible = await findVisibleProject(db, projectId, role, userId);
   if (!visible) return null;
   return row;
 }

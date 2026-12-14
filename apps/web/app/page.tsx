@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { HomeActions } from "@/components/home-actions";
+import { HomeScreen } from "@/components/home-screen";
 
 export const metadata: Metadata = { title: { absolute: "Home, GeeksJA Hub" } };
 
 export default function HomePage() {
   return (
+    <HomeScreen>
     <div className="grid gap-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.8fr)] lg:items-end">
       <div className="max-w-xl">
         <p className="text-sm font-medium uppercase tracking-[0.16em] text-primary">For members and clients</p>
@@ -45,5 +47,6 @@ export default function HomePage() {
         </li>
       </ul>
     </div>
+    </HomeScreen>
   );
 }

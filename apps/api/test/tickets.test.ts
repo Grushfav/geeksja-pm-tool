@@ -7,6 +7,7 @@ import { createApp } from "../src/app";
 import type { Database } from "../src/db";
 import { migrationsFolder } from "../src/paths";
 import { createMemoryBucket } from "../src/storage";
+import { grantAccess, openSession } from "./account";
 
 const appUrl = "http://localhost";
 const secret = "test-secret-test-secret-test-secret";
@@ -27,6 +28,7 @@ type Message = { id: string; body: string; internal?: boolean; authorId: string 
 
 let app: ReturnType<typeof createApp>;
 let client: PGlite;
+let database: Database;
 let member: { cookie: string; id: string };
 let admin: { cookie: string; id: string };
 let viewer: { cookie: string; id: string };
@@ -37,9 +39,10 @@ let internalId: string;
 beforeAll(async () => {
   client = new PGlite();
   const db = drizzle(client, { schema });
+  database = db as unknown as Database;
   await migrate(db, { migrationsFolder });
   app = createApp({
-    db: db as unknown as Database,
+    db: database,
     store: createMemoryBucket(),
     appUrl,
     secret,
@@ -52,30 +55,17 @@ beforeAll(async () => {
   expect(admin.id).toBeTruthy();
   sharedId = await createProject(member.cookie, "Shared support", "shared");
   internalId = await createProject(member.cookie, "Internal support", "internal");
+  await grantAccess(database, sharedId, viewer.id, member.id);
+  await grantAccess(database, sharedId, other.id, member.id);
 });
 
 afterAll(async () => {
   await client.close();
 });
 
-function cookieHeader(response: Response) {
-  const cookies = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
-  return cookies.map((cookie) => cookie.split(";")[0]).join("; ");
-}
-
 async function signUp(email: string, role: "member" | "client", name: string) {
-  const response = await app.request("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: appUrl },
-    body: JSON.stringify({ email, password: "password123", name, role }),
-  });
-  const body = (await response.json()) as { user?: { id?: string } };
-  expect(response.status, JSON.stringify(body)).toBe(200);
-  const cookie = cookieHeader(response);
-  const session = await app.request("/api/auth/get-session", { headers: { cookie, origin: appUrl } });
-  const sessionBody = (await session.json()) as { user: { id: string; role: string } };
-  expect(sessionBody.user.role).toBe(email.startsWith("owner-") ? "admin" : role);
-  return { cookie, id: sessionBody.user.id };
+  const session = await openSession(app, database, email, role, name, ["owner-tickets@geeksja.com"]);
+  return { cookie: session.cookie, id: session.id };
 }
 
 async function createProject(cookie: string, name: string, visibility: "internal" | "shared") {

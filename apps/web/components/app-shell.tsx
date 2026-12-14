@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NotificationBell } from "@/components/notification-bell";
 import { ShortcutSetting } from "@/components/power-keys";
+import { ReleasePublishQueue } from "@/components/release-publish-queue";
 import { Avatar, initials } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
@@ -39,6 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <AppTopBar />
+      {signedIn ? <ReleasePublishQueue /> : null}
       <main
         id="content"
         tabIndex={-1}
@@ -61,7 +63,6 @@ function AppTopBar() {
   const menuRef = useRef<HTMLDialogElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-
   const links: NavItem[] = user
     ? [
         { href: "/", label: "Home" },

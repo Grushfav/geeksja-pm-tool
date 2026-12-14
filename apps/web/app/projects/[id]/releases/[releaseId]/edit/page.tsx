@@ -52,13 +52,14 @@ export default function EditReleasePage() {
       });
   }, [params.id, params.releaseId]);
 
-  async function onSubmit(values: ReleaseFormValues) {
-    await api(`/api/projects/${params.id}/releases/${params.releaseId}`, {
+  async function onSubmit(values: ReleaseFormValues): Promise<{ release: Release }> {
+    const body = await api<{ release: Release }>(`/api/projects/${params.id}/releases/${params.releaseId}`, {
       method: "PATCH",
       body: JSON.stringify(values),
     });
     router.push(`/projects/${params.id}/releases/${params.releaseId}`);
     router.refresh();
+    return body;
   }
 
   return (

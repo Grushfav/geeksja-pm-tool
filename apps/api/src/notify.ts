@@ -24,6 +24,7 @@ export const notificationTypes = [
   "ticket.assigned",
   "ticket.status",
   "ticket.message",
+  "release.published",
 ] as const;
 
 export type NotificationType = (typeof notificationTypes)[number];
@@ -77,6 +78,13 @@ export type TicketMessageEvent = TicketEvent & {
   internal: boolean;
   excerpt: string;
 };
+export type ReleaseEvent = {
+  actorId: string;
+  projectId: string;
+  releaseId: string;
+  version: string;
+  name: string | null;
+};
 
 export type Notifier = {
   featureStatus: (event: FeatureEvent) => Promise<void>;
@@ -87,6 +95,7 @@ export type Notifier = {
   ticketAssigned: (event: AssignTicketEvent) => Promise<void>;
   ticketStatus: (event: TicketStatusEvent) => Promise<void>;
   ticketMessage: (event: TicketMessageEvent) => Promise<void>;
+  releasePublished: (event: ReleaseEvent) => Promise<void>;
 };
 
 export function clientMayReceive(role: UserRole, visibility: Visibility, internalNote: boolean) {
@@ -131,6 +140,7 @@ export function createNotifier(input: {
     ticketAssigned: (event) => guardNotify(() => notifyTicketAssigned(ctx, event)),
     ticketStatus: (event) => guardNotify(() => notifyTicketStatus(ctx, event)),
     ticketMessage: (event) => guardNotify(() => notifyTicketMessage(ctx, event)),
+    releasePublished: (event) => guardNotify(() => notifyReleasePublished(ctx, event)),
   };
 }
 
@@ -344,6 +354,27 @@ async function notifyTicketMessage(ctx: NotifyContext, event: TicketMessageEvent
   );
 }
 
+async function notifyReleasePublished(ctx: NotifyContext, event: ReleaseEvent) {
+  const project = await loadProject(ctx.db, event.projectId);
+  if (!project) return;
+  const recipients = await staffIds(ctx.db);
+  if (project.visibility === "shared") recipients.push(...(await clientIds(ctx.db)));
+  const actor = await personName(ctx.db, event.actorId);
+  const label = event.name ? `${event.version} ${event.name}` : event.version;
+  await deliver(
+    ctx,
+    event.actorId,
+    recipients.map((userId) => ({
+      userId,
+      type: "release.published",
+      category: "releases",
+      title: `${label} is out`,
+      body: `${actor} published it on ${project.name}.`,
+      link: `/projects/${project.id}/releases/${event.releaseId}`,
+    })),
+  );
+}
+
 async function deliver(ctx: NotifyContext, actorId: string, drafts: Draft[]) {
   const unique = new Map<string, Draft>();
   for (const draft of drafts) {
@@ -421,7 +452,8 @@ function channelOn(
   if (category === "features") return channel === "inApp" ? row.featuresInApp : row.featuresPush;
   if (category === "updates") return channel === "inApp" ? row.updatesInApp : row.updatesPush;
   if (category === "comments") return channel === "inApp" ? row.commentsInApp : row.commentsPush;
-  return channel === "inApp" ? row.ticketsInApp : row.ticketsPush;
+  if (category === "tickets") return channel === "inApp" ? row.ticketsInApp : row.ticketsPush;
+  return channel === "inApp" ? row.releasesInApp : row.releasesPush;
 }
 
 async function staffIds(db: Database) {

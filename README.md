@@ -1,6 +1,6 @@
 # GeeksJA Project Hub
 
-Phase 5 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. The Kanban board comes from Phase 3. Tickets and their conversations come from Phase 4. This phase adds in-app notifications and optional Web Push.
+Phase 6 of the hub GeeksJA members and clients use to follow software projects. Accounts, projects, files, and the installable PWA shell come from Phase 1. Features, progress updates, comments, and roadmaps come from Phase 2. The Kanban board comes from Phase 3. Tickets and their conversations come from Phase 4. In-app notifications and optional Web Push come from Phase 5. This phase adds releases and release notes.
 
 The product plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -32,13 +32,13 @@ The browser talks only to the web origin. Session cookies stay first-party.
 
 | Role | What they can do |
 | --- | --- |
-| `member` | Create, edit, and delete projects, features, and progress updates. Reorder the board. Open and work tickets, including internal notes. Upload and download files. Comment. |
-| `client` | Read projects marked **Shared with clients**, including their features, updates, files, roadmap, and board. The board is read only. Open tickets on those projects, reply, close their own, and reopen a resolved one. They see only their own tickets. Comment there. Cannot change features, move cards, post updates, or read internal notes. |
+| `member` | Create, edit, and delete projects, features, progress updates, and releases. Reorder the board. Open and work tickets, including internal notes. Upload and download files. Comment. |
+| `client` | Read projects marked **Shared with clients**, including their features, updates, files, roadmap, board, and published releases. The board is read only. Open tickets on those projects, reply, close their own, and reopen a resolved one. They see only their own tickets. Comment there. Cannot change features, move cards, post updates, edit releases, or read internal notes. Draft and scheduled releases stay hidden. |
 | `admin` | Same as a member, and can delete any comment or progress update. Granted only when the sign-up email is listed in `ADMIN_EMAILS`. |
 
 Anyone can choose member or client at sign-up. That is enough for a private Phase 1 and should be tightened (invites, or an allow-list) before a public launch. The profile update endpoint cannot change `role`. Passwords are email and password, at least 8 characters. Email verification is off until a mailer exists.
 
-Internal projects are hidden from clients as "not found", including their files, features, board, and tickets.
+Internal projects are hidden from clients as "not found", including their files, features, board, tickets, and releases.
 
 ## Local development
 
@@ -109,7 +109,7 @@ export DATABASE_URL_UNPOOLED='postgres://USER:PASSWORD@ep-example.region.aws.neo
 pnpm db:migrate
 ```
 
-`0000_orange_silvermane` through `0003_ticket_workflow` are already applied in production. Do not edit them.
+`0000_orange_silvermane` through `0004_notifications_push` are already applied in production. Do not edit them.
 
 `0001_dazzling_night_nurse` is the Phase 2 migration. It is already applied in production. Do not edit it. It adds feature priority, target date, and assignee; `updated_at` on updates and comments; a `feature_update_id` on comments; and a check that each comment points at exactly one target (project, feature, update, or ticket).
 
@@ -117,7 +117,9 @@ pnpm db:migrate
 
 `0003_ticket_workflow` is the Phase 4 migration. It is already applied in production. Do not edit it. It adds ticket type (`bug`, `feature_request`, `question`), ticket priority, a link from a ticket to a feature, an `internal` flag on ticket messages, and an optional ticket on an attachment. Existing tickets, if any, become questions of medium priority. Existing messages stay visible to clients (`internal` defaults to false).
 
-`0004_notifications_push` is the Phase 5 migration. Apply it to Neon **before** deploying this API. It adds `notification_preferences`, `push_subscriptions`, and two indexes on `notifications` (by user and created time, and a partial index for unread rows). The `notifications` table itself already existed. Existing rows, if any, stay. Preferences default to on for every category when a person has no row yet.
+`0004_notifications_push` is the Phase 5 migration. It is already applied in production. Do not edit it. It adds `notification_preferences`, `push_subscriptions`, and two indexes on `notifications` (by user and created time, and a partial index for unread rows). The `notifications` table itself already existed. Existing rows, if any, stay. Preferences default to on for every category when a person has no row yet.
+
+`0005_high_namorita` is the Phase 6 migration. Apply it to Neon **before** deploying this API. It adds `releases`, `release_features`, and `release_tickets`, plus `releases_in_app` and `releases_push` on `notification_preferences` (both default to true, including for people who already have a preferences row). A version is unique per project. Deleting a release does not move its features back out of Released.
 
 Tables:
 
@@ -126,6 +128,7 @@ Tables:
 - Phase 2: `features`, `feature_updates`, `comments`
 - Phase 4: `tickets`, `ticket_messages` (attachments can point at a ticket)
 - Phase 5: `notifications`, `notification_preferences`, `push_subscriptions`
+- Phase 6: `releases`, `release_features`, `release_tickets`
 
 Feature status follows the plan's roadmap (backlog, planned, development, testing, ready, released). Priority is low, medium, high, or urgent. Ticket status follows the plan's workflow: open, assigned, investigating, in progress, waiting on user, resolved, closed.
 
@@ -204,7 +207,7 @@ The steps below are how this deployment was created. Connection strings and `BET
 
 ## Tests
 
-`pnpm test` signs up members, clients, and an admin email against PGlite, then checks projects, the tracker, the board, tickets, and notifications:
+`pnpm test` signs up members, clients, and an admin email against PGlite, then checks projects, the tracker, the board, tickets, notifications, and releases:
 
 - anonymous project, feature, comment, and roadmap calls return 401
 - a member can create, update, delete, upload, and download
@@ -230,6 +233,11 @@ The steps below are how this deployment was created. Connection strings and `BET
 - a thrown push delivery still returns the original ticket response
 - another member cannot delete that comment or update; an admin can delete either
 - the cross-project roadmap is 403 for a client and includes internal projects for a member
+- a client cannot see a draft or scheduled release, cannot see releases on an internal project, and gets 403 on the staff releases overview
+- publishing a release sets its features to Released, records `released_at`, and shows it to clients on a shared project
+- generated notes group features as New features, feature requests and questions as Improvements, and bugs as Fixes
+- publishing notifies members and, on a shared project, clients, never the actor, and never a client for an internal project
+- turning releases off for in-app skips the row, and a thrown push delivery still returns the release
 - `ADMIN_EMAILS` wins over the requested role, and a later profile update cannot change it
 
 ## Phase 2
@@ -278,7 +286,7 @@ A new progress update goes to people involved in that feature: the assignee, any
 
 A new ticket notifies members and admins. Other clients are not told, because they can only see their own tickets. Assigning a ticket notifies the new assignee. A status change, and a public message, notify the ticket's creator and the assignee. An internal note notifies those same people only when they are members or admins.
 
-Each person can turn features, updates, comments, and tickets off separately for the in-app list and for browser push. Missing preferences mean both are on. The bell in the header shows the unread count, refreshes on focus and about every 30 seconds, and opens the latest few. `/notifications` lists them, filters to unread, marks one or all as read, and holds the preference switches. Opening a notification marks it read and follows its link.
+Each person can turn features, updates, comments, tickets, and releases off separately for the in-app list and for browser push. Missing preferences mean both are on. The bell in the header shows the unread count, refreshes on focus and about every 30 seconds, and opens the latest few. `/notifications` lists them, filters to unread, marks one or all as read, and holds the preference switches. Opening a notification marks it read and follows its link.
 
 Web Push uses VAPID and the `aes128gcm` content encoding from RFC 8291, implemented with Web Crypto so it runs in a Worker. No Node-only push library is involved. The browser opts in from the preferences section. Subscriptions are stored on `push_subscriptions`. A 404 or 410 from the push service deletes that row. If `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, or `VAPID_SUBJECT` is missing or invalid, push is disabled, the opt-in stays hidden, and `pnpm dev` still runs.
 
@@ -300,6 +308,20 @@ npx wrangler secret put VAPID_SUBJECT
 For `wrangler dev`, put the same names in `apps/api/.dev.vars`. For `pnpm dev`, put them in `.env`. Both files are gitignored. Do not commit the keys.
 
 Email notifications are not part of this phase.
+
+## Phase 6
+
+A release belongs to a project. It has a version (for example `1.4.0`), an optional name, an optional release date, markdown notes, and a status: Draft, Scheduled, or Released. Members and admins create, edit, and delete them. A version cannot be reused on the same project.
+
+Features from any roadmap status can be attached. Ready features are listed first in the editor. Tickets can be attached as work fixed in that release. **Generate notes** drafts markdown from what is attached: features under New features, feature requests and questions under Improvements, and bugs under Fixes. Staff can edit that draft before it is published. The pages render the markdown as text, headings, lists, emphasis, code, and `http`, `https`, or `mailto` links. Other URLs stay as text.
+
+`/projects/:id/releases` is the changelog, published releases newest first. Drafts and scheduled releases appear there only for members and admins, under In progress. `/projects/:id/releases/:releaseId` is the release. `/releases` is the cross-project list for members and admins, including internal projects. A client who asks for that list gets 403. A draft, a scheduled release, or any release on an internal project is 404 for a client.
+
+Marking a release Released sets `released_at` the first time, fills the release date with today when it was empty, and moves included features that are not already Released to the end of the Released column. Editing a release that is already published does not send another notification. Adding a feature to a published release still marks that feature Released. Deleting a release leaves those features Released.
+
+Publishing notifies every member and admin except the person who published it. On a shared project it also notifies every client. An internal project does not notify clients. The category is `releases`, with separate in-app and browser switches. A failed notification does not fail the publish.
+
+A feature that has shipped shows that version on the feature page, the roadmap, and the board. Clients only see a version from a published release.
 
 ## Phase 1 limits
 

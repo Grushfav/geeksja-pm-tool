@@ -4,6 +4,13 @@ export const featurePriorities = ["low", "medium", "high", "urgent"] as const;
 export type FeatureStatus = (typeof featureStatuses)[number];
 export type FeaturePriority = (typeof featurePriorities)[number];
 
+export type FeatureRelease = {
+  id: string;
+  version: string;
+  name: string | null;
+  status: "draft" | "scheduled" | "released";
+};
+
 export type Feature = {
   id: string;
   projectId: string;
@@ -15,6 +22,7 @@ export type Feature = {
   assigneeId: string | null;
   assigneeName: string | null;
   position: number;
+  release: FeatureRelease | null;
   createdAt: string;
   updatedAt: string;
 };

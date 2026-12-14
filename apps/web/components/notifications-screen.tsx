@@ -24,6 +24,8 @@ const allOn: NotificationPreferences = {
   commentsPush: true,
   ticketsInApp: true,
   ticketsPush: true,
+  releasesInApp: true,
+  releasesPush: true,
 };
 
 type PushConfig = { enabled: boolean; publicKey?: string };

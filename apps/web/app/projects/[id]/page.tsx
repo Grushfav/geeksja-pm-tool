@@ -125,6 +125,9 @@ export default function ProjectPage() {
         <Button asChild variant="outline" size="sm">
           <Link href={`/projects/${project.id}/tickets`}>Tickets</Link>
         </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/projects/${project.id}/releases`}>Releases</Link>
+        </Button>
       </div>
 
       <section className="mt-12">
@@ -145,6 +148,7 @@ export default function ProjectPage() {
                 <span className="font-medium">{feature.title}</span>
                 <span className="text-muted-foreground">
                   {featureStatusLabel[feature.status]}
+                  {feature.release ? ` · ${feature.release.version}` : ""}
                   {feature.assigneeName ? ` · ${feature.assigneeName}` : ""}
                 </span>
               </Link>

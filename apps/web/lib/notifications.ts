@@ -17,6 +17,8 @@ export type NotificationPreferences = {
   commentsPush: boolean;
   ticketsInApp: boolean;
   ticketsPush: boolean;
+  releasesInApp: boolean;
+  releasesPush: boolean;
 };
 
 export const preferenceCategories = [
@@ -47,6 +49,13 @@ export const preferenceCategories = [
     hint: "New tickets, assignments, status changes, and messages.",
     inApp: "ticketsInApp",
     push: "ticketsPush",
+  },
+  {
+    id: "releases",
+    label: "Releases",
+    hint: "When a release is published on a project you can see.",
+    inApp: "releasesInApp",
+    push: "releasesPush",
   },
 ] as const;
 

@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Markdown } from "@/lib/markdown";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,6 +42,7 @@ export function ReleaseForm({
   features,
   tickets,
   submitLabel,
+  shared = null,
   onSubmit,
 }: {
   projectId: string;
@@ -49,6 +50,7 @@ export function ReleaseForm({
   features: CatalogFeature[];
   tickets: CatalogTicket[];
   submitLabel: string;
+  shared?: boolean | null;
   onSubmit: (values: ReleaseFormValues) => Promise<void>;
 }) {
   const [notes, setNotes] = useState(initial?.notes ?? "");
@@ -57,6 +59,7 @@ export function ReleaseForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [publishing, setPublishing] = useState<ReleaseFormValues | null>(null);
 
   const orderedFeatures = useMemo(
     () =>
@@ -88,25 +91,38 @@ export function ReleaseForm({
     }
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  function readValues(form: FormData): ReleaseFormValues {
+    return {
+      version: String(form.get("version") ?? ""),
+      name: String(form.get("name") ?? ""),
+      releaseDate: String(form.get("releaseDate") ?? ""),
+      status: String(form.get("status") ?? "draft") as ReleaseStatus,
+      notes,
+      featureIds,
+      ticketIds,
+    };
+  }
+
+  async function save(values: ReleaseFormValues) {
     setPending(true);
     setError(null);
     try {
-      await onSubmit({
-        version: String(form.get("version") ?? ""),
-        name: String(form.get("name") ?? ""),
-        releaseDate: String(form.get("releaseDate") ?? ""),
-        status: String(form.get("status") ?? "draft") as ReleaseStatus,
-        notes,
-        featureIds,
-        ticketIds,
-      });
+      await onSubmit(values);
     } catch (caught) {
+      setPublishing(null);
       setError(caught instanceof Error ? caught.message : "Could not save the release.");
       setPending(false);
     }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = readValues(new FormData(event.currentTarget));
+    if (values.status === "released" && initial?.status !== "released") {
+      setPublishing(values);
+      return;
+    }
+    await save(values);
   }
 
   return (
@@ -240,6 +256,73 @@ export function ReleaseForm({
           {pending ? "Saving…" : submitLabel}
         </Button>
       </div>
+      <PublishDialog
+        open={publishing !== null}
+        version={publishing?.version ?? initial?.version ?? ""}
+        name={publishing?.name ?? initial?.name ?? ""}
+        featureCount={publishing?.featureIds.length ?? featureIds.length}
+        shared={shared}
+        pending={pending}
+        onOpenChange={(open) => {
+          if (!open && !pending) setPublishing(null);
+        }}
+        onPublish={() => {
+          if (publishing) void save(publishing);
+        }}
+      />
     </form>
+  );
+}
+
+export function PublishDialog({
+  open,
+  version,
+  name,
+  featureCount,
+  shared,
+  pending,
+  onOpenChange,
+  onPublish,
+}: {
+  open: boolean;
+  version: string;
+  name: string;
+  featureCount: number;
+  shared: boolean | null;
+  pending: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPublish: () => void;
+}) {
+  const label = name.trim() ? `${version} ${name.trim()}` : version || "this release";
+  const featureLine =
+    featureCount === 1 ? "1 feature will be marked Released." : `${featureCount} features will be marked Released.`;
+  const who =
+    shared === true
+      ? "Clients on this project and the GeeksJA team will be notified."
+      : shared === false
+        ? "The GeeksJA team will be notified. Clients will not, because this project is members only."
+        : "Everyone who can see this project will be notified.";
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogTitle>Publish {label}?</AlertDialogTitle>
+        <AlertDialogDescription>
+          {featureLine} {who} This sends now and cannot be undone.
+        </AlertDialogDescription>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Keep editing</AlertDialogCancel>
+          <AlertDialogAction
+            className={buttonVariants({ variant: "primary", size: "44" })}
+            disabled={pending}
+            onClick={(event) => {
+              event.preventDefault();
+              onPublish();
+            }}
+          >
+            {pending ? "Publishing…" : `Publish ${version || "release"}`}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

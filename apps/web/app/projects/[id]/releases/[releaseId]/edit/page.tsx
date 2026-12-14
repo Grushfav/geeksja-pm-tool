@@ -23,6 +23,7 @@ export default function EditReleasePage() {
   const { data, isPending } = authClient.useSession();
   const role = roleOf(data?.user);
   const [name, setName] = useState("Project");
+  const [shared, setShared] = useState<boolean | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [features, setFeatures] = useState<Feature[] | null>(null);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
@@ -30,13 +31,14 @@ export default function EditReleasePage() {
 
   useEffect(() => {
     Promise.all([
-      api<{ project: { name: string } }>(`/api/projects/${params.id}`),
+      api<{ project: { name: string; visibility: "internal" | "shared" } }>(`/api/projects/${params.id}`),
       api<Detail>(`/api/projects/${params.id}/releases/${params.releaseId}`),
       api<{ features: Feature[] }>(`/api/projects/${params.id}/features`),
       api<{ tickets: Ticket[] }>(`/api/projects/${params.id}/tickets`),
     ])
       .then(([projectBody, releaseBody, featureBody, ticketBody]) => {
         setName(projectBody.project.name);
+        setShared(projectBody.project.visibility === "shared");
         setDetail(releaseBody);
         setFeatures(featureBody.features);
         setTickets(ticketBody.tickets);
@@ -79,6 +81,7 @@ export default function EditReleasePage() {
             features={features}
             tickets={tickets}
             submitLabel="Save release"
+            shared={shared}
             initial={{
               version: detail.release.version,
               name: detail.release.name ?? "",

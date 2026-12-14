@@ -111,7 +111,7 @@ export function NotificationBell() {
         <div
           ref={panelRef}
           id={panelId}
-          className="fixed inset-x-3 top-20 z-50 max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:mt-2 sm:w-80"
+          className="fixed inset-x-3 top-20 z-50 max-h-[70vh] overflow-y-auto rounded-[24px] border border-border bg-card text-card-foreground shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:mt-2 sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <p className="text-sm font-medium">Notifications</p>
@@ -129,7 +129,7 @@ export function NotificationBell() {
               <li key={item.id} className="border-b border-border last:border-b-0">
                 <Link
                   href={notificationHref(item.link)}
-                  className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 px-3 py-3 hover:bg-secondary"
+                  className="flex items-start gap-3 px-4 py-3 hover:bg-muted/60"
                   onClick={() => {
                     setOpen(false);
                     void markRead(item);

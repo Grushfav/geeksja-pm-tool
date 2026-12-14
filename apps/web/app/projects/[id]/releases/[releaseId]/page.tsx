@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageTitle } from "@/components/page-title";
 import { ProjectTabs } from "@/components/project-tabs";
-import { ConfirmButton } from "@/components/ui/alert-dialog";
+import { DangerMenu } from "@/components/ui/alert-dialog";
+import { PublishDialog } from "@/components/release-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -27,16 +28,21 @@ export default function ReleasePage() {
   const { data } = authClient.useSession();
   const role = roleOf(data?.user);
   const [name, setName] = useState("Project");
+  const [shared, setShared] = useState<boolean | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
-      api<{ project: { name: string } }>(`/api/projects/${params.id}`),
+      api<{ project: { name: string; visibility: "internal" | "shared" } }>(`/api/projects/${params.id}`),
       api<Detail>(`/api/projects/${params.id}/releases/${params.releaseId}`),
     ])
       .then(([projectBody, releaseBody]) => {
         setName(projectBody.project.name);
+        setShared(projectBody.project.visibility === "shared");
         setDetail(releaseBody);
       })
       .catch((caught: unknown) => {
@@ -53,6 +59,25 @@ export default function ReleasePage() {
     await api(`/api/projects/${params.id}/releases/${params.releaseId}`, { method: "DELETE" });
     router.push(`/projects/${params.id}/releases`);
     router.refresh();
+  }
+
+  async function onPublish() {
+    if (!detail) return;
+    setPending(true);
+    setActionError(null);
+    try {
+      const body = await api<Detail>(`/api/projects/${params.id}/releases/${params.releaseId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "released" }),
+      });
+      if (body?.release) setDetail(body);
+      setPublishOpen(false);
+    } catch (caught) {
+      setPublishOpen(false);
+      setActionError(caught instanceof Error ? caught.message : "Could not publish this release.");
+    } finally {
+      setPending(false);
+    }
   }
 
   if (error) {
@@ -80,19 +105,37 @@ export default function ReleasePage() {
           </h1>
         </div>
         {canWrite(role) ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {release.status !== "released" ? (
+              <Button type="button" onClick={() => setPublishOpen(true)}>
+                Publish {release.version}
+              </Button>
+            ) : null}
             <Button asChild variant="outline">
               <Link href={`/projects/${params.id}/releases/${release.id}/edit`}>Edit</Link>
             </Button>
-            <ConfirmButton
-              label="Delete"
-              title="Delete this release?"
-              description={`Delete ${release.version}? This cannot be undone.`}
+            <DangerMenu
+              title={`Delete ${release.version}?`}
+              description={`This permanently deletes ${release.version}${release.name ? ` ${release.name}` : ""}. It cannot be undone.`}
+              confirmLabel="Delete forever"
               onConfirm={() => void onDelete()}
             />
           </div>
         ) : null}
       </div>
+      {actionError ? <p className="mt-3 text-sm text-destructive">{actionError}</p> : null}
+      <PublishDialog
+        open={publishOpen}
+        version={release.version}
+        name={release.name ?? ""}
+        featureCount={detail.features.length}
+        shared={shared}
+        pending={pending}
+        onOpenChange={(open) => {
+          if (!pending) setPublishOpen(open);
+        }}
+        onPublish={() => void onPublish()}
+      />
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <Badge tone={release.status}>{releaseStatusLabel[release.status]}</Badge>
         <span>{releaseWhen(release)}</span>

@@ -40,8 +40,8 @@ export default function ProjectBoardPage() {
       <h1 className="mt-6 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Board</h1>
       <p className="mt-2 max-w-xl text-muted-foreground">
         {editable
-          ? `${name}, in the order you leave it. Drag a card, or use Move. On a phone the columns stack, so a drag does not fight the sideways scroll.`
-          : `${name}, in the order the team left it. This board is read only.`}
+          ? `${name}, grouped by release. Drag a card, or open Move to and pick a stage.`
+          : `${name}, grouped by release. This board is read only.`}
       </p>
       {error ? <p className="mt-6 text-sm text-destructive">{error}</p> : null}
       {columns === null && !error ? <p className="mt-8 text-sm text-muted-foreground">Loading board…</p> : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ConfirmButton } from "@/components/ui/alert-dialog";
+import { DangerMenu } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { wasEdited, type Comment } from "@/lib/features";
@@ -106,12 +106,12 @@ export function CommentThread({
                     </Button>
                   ) : null}
                   {mine || isAdmin ? (
-                    <ConfirmButton
-                      label="Delete"
-                      title="Delete this comment?"
-                      description="Delete this comment? This cannot be undone."
+                    <DangerMenu
                       variant="ghost"
                       size="sm"
+                      title={`Delete the comment by ${comment.authorName}?`}
+                      description={`This permanently deletes the comment by ${comment.authorName}. It cannot be undone.`}
+                      confirmLabel="Delete forever"
                       onConfirm={() => void onDelete(comment.id)}
                     />
                   ) : null}

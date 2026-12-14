@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ProjectNav } from "@/components/project-nav";
+import { PageTitle } from "@/components/page-title";
+import { ProjectTabs } from "@/components/project-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -20,7 +21,7 @@ import {
   type TicketPriority,
 } from "@/lib/tickets";
 
-const selectClass = "h-10 rounded-md border border-input bg-card px-3 text-sm";
+const selectClass = "h-12 rounded-md border border-input bg-card px-4 text-base";
 
 export default function ProjectTicketsPage() {
   const params = useParams<{ id: string }>();
@@ -64,10 +65,11 @@ export default function ProjectTicketsPage() {
 
   return (
     <div>
-      <ProjectNav projectId={params.id} projectName={name} />
+      <PageTitle title={`Tickets, ${name}`} />
+      <ProjectTabs projectId={params.id} projectName={name} />
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-4xl tracking-tight">Tickets</h1>
+          <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Tickets</h1>
           <p className="mt-2 text-muted-foreground">Questions, bugs, and requests on {name}.</p>
         </div>
         <Button asChild>

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ProjectNav } from "@/components/project-nav";
+import { PageTitle } from "@/components/page-title";
+import { ProjectTabs } from "@/components/project-tabs";
+import { ConfirmButton } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -47,7 +49,7 @@ export default function ReleasePage() {
   }, [params.id, params.releaseId]);
 
   async function onDelete() {
-    if (!detail || !window.confirm(`Delete ${detail.release.version}? This cannot be undone.`)) return;
+    if (!detail) return;
     await api(`/api/projects/${params.id}/releases/${params.releaseId}`, { method: "DELETE" });
     router.push(`/projects/${params.id}/releases`);
     router.refresh();
@@ -56,7 +58,7 @@ export default function ReleasePage() {
   if (error) {
     return (
       <div>
-        <ProjectNav projectId={params.id} projectName={name} />
+        <ProjectTabs projectId={params.id} projectName={name} />
         <p className="mt-6 text-destructive">{error}</p>
       </div>
     );
@@ -67,11 +69,12 @@ export default function ReleasePage() {
 
   return (
     <article>
-      <ProjectNav projectId={params.id} projectName={name} />
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+      <PageTitle title={`${release.version}${release.name ? ` ${release.name}` : ""}, ${name}`} />
+      <ProjectTabs projectId={params.id} projectName={name} />
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-sm text-muted-foreground">{name}</p>
-          <h1 className="mt-1 font-serif text-4xl tracking-tight">
+          <h1 className="mt-1 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">
             {release.version}
             {release.name ? ` ${release.name}` : ""}
           </h1>
@@ -81,9 +84,12 @@ export default function ReleasePage() {
             <Button asChild variant="outline">
               <Link href={`/projects/${params.id}/releases/${release.id}/edit`}>Edit</Link>
             </Button>
-            <Button variant="destructive" type="button" onClick={onDelete}>
-              Delete
-            </Button>
+            <ConfirmButton
+              label="Delete"
+              title="Delete this release?"
+              description={`Delete ${release.version}? This cannot be undone.`}
+              onConfirm={() => void onDelete()}
+            />
           </div>
         ) : null}
       </div>
@@ -98,7 +104,7 @@ export default function ReleasePage() {
       </section>
 
       <section className="mt-12">
-        <h2 className="font-serif text-2xl">Features</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Features</h2>
         {detail.features.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No features attached.</p> : null}
         <ul className="mt-4 divide-y divide-border border-y border-border">
           {detail.features.map((feature) => (
@@ -116,7 +122,7 @@ export default function ReleasePage() {
       </section>
 
       <section className="mt-12">
-        <h2 className="font-serif text-2xl">Tickets</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Tickets</h2>
         {detail.tickets.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No tickets attached.</p> : null}
         <ul className="mt-4 divide-y divide-border border-y border-border">
           {detail.tickets.map((ticket) => (

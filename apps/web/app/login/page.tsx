@@ -57,7 +57,7 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <div>
-      <h1 className="font-serif text-4xl tracking-tight">Sign in</h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Sign in</h1>
       <p className="mt-2 max-w-md text-muted-foreground">Use the email and password for your GeeksJA hub account.</p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted-foreground">Loading the form…</p>}>
         <LoginForm />

@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PageTitle } from "@/components/page-title";
 import { ProjectForm, type ProjectFormValues } from "@/components/project-form";
+import { ProjectTabs } from "@/components/project-tabs";
 import { ApiError, api } from "@/lib/api";
 import type { Project } from "@/lib/projects";
 
@@ -36,10 +37,9 @@ export default function EditProjectPage() {
 
   return (
     <div>
-      <Link href={`/projects/${project.id}`} className="text-sm text-muted-foreground hover:text-foreground">
-        Back to {project.name}
-      </Link>
-      <h1 className="mt-3 font-serif text-4xl tracking-tight">Edit project</h1>
+      <PageTitle title={`Edit project, ${project.name}`} />
+      <ProjectTabs projectId={project.id} projectName={project.name} />
+      <h1 className="mt-6 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Edit project</h1>
       <div className="mt-8">
         <ProjectForm
           submitLabel="Save changes"

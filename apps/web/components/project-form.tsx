@@ -80,7 +80,7 @@ export function ProjectForm({
             id="status"
             name="status"
             defaultValue={initial?.status ?? "draft"}
-            className="h-10 rounded-md border border-input bg-card px-3 text-sm"
+            className="h-12 rounded-md border border-input bg-card px-4 text-base"
           >
             {projectStatuses.map((status) => (
               <option key={status} value={status}>
@@ -95,7 +95,7 @@ export function ProjectForm({
             id="visibility"
             name="visibility"
             defaultValue={initial?.visibility ?? "internal"}
-            className="h-10 rounded-md border border-input bg-card px-3 text-sm"
+            className="h-12 rounded-md border border-input bg-card px-4 text-base"
           >
             {projectVisibilities.map((visibility) => (
               <option key={visibility} value={visibility}>

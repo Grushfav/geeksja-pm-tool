@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { PageTitle } from "@/components/page-title";
+import { ProjectTabs } from "@/components/project-tabs";
+import { ConfirmButton } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -70,7 +73,7 @@ export default function ProjectPage() {
   }
 
   async function onDelete() {
-    if (!project || !window.confirm(`Delete ${project.name}? This cannot be undone.`)) return;
+    if (!project) return;
     await api(`/api/projects/${project.id}`, { method: "DELETE" });
     router.push("/projects");
     router.refresh();
@@ -81,22 +84,21 @@ export default function ProjectPage() {
 
   return (
     <article>
-      <Link href="/projects" className="text-sm text-muted-foreground hover:text-foreground">
-        All projects
-      </Link>
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-4xl tracking-tight">{project.name}</h1>
-          <p className="mt-2 text-muted-foreground">{project.summary || "No summary yet."}</p>
-        </div>
+      <PageTitle title={`Overview, ${project.name}`} />
+      <ProjectTabs projectId={project.id} projectName={project.name} titleAs="h1" />
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
+        <p className="max-w-2xl text-muted-foreground">{project.summary || "No summary yet."}</p>
         {canWrite(role) ? (
           <div className="flex gap-2">
             <Button asChild variant="outline">
               <Link href={`/projects/${project.id}/edit`}>Edit</Link>
             </Button>
-            <Button variant="destructive" type="button" onClick={onDelete}>
-              Delete
-            </Button>
+            <ConfirmButton
+              label="Delete"
+              title="Delete this project?"
+              description={`Delete ${project.name}? This cannot be undone.`}
+              onConfirm={() => void onDelete()}
+            />
           </div>
         ) : null}
       </div>
@@ -112,27 +114,9 @@ export default function ProjectPage() {
         <p className="mt-8 text-muted-foreground">No description yet.</p>
       )}
 
-      <div className="mt-8 flex flex-wrap gap-2">
-        <Button asChild variant="outline" size="sm">
-          <Link href={`/projects/${project.id}/features`}>Features</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link href={`/projects/${project.id}/roadmap`}>Roadmap</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link href={`/projects/${project.id}/board`}>Board</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link href={`/projects/${project.id}/tickets`}>Tickets</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link href={`/projects/${project.id}/releases`}>Releases</Link>
-        </Button>
-      </div>
-
       <section className="mt-12">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="font-serif text-2xl">Features</h2>
+          <h2 className="font-display text-[22px] font-bold leading-tight">Features</h2>
           <Link href={`/projects/${project.id}/features`} className="text-sm text-primary hover:underline">
             {features.length} total
           </Link>
@@ -158,7 +142,7 @@ export default function ProjectPage() {
       </section>
 
       <section className="mt-12">
-        <h2 className="font-serif text-2xl">Recent updates</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Recent updates</h2>
         {updates.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No progress posted yet.</p> : null}
         <ul className="mt-4 grid gap-4">
           {updates.map((update) => (
@@ -177,7 +161,7 @@ export default function ProjectPage() {
       </section>
 
       <section className="mt-12">
-        <h2 className="font-serif text-2xl">Files</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Files</h2>
         {files.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No files on this project yet.</p> : null}
         <ul className="mt-4 divide-y divide-border border-y border-border">
           {files.map((file) => (

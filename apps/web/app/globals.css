@@ -1,59 +1,80 @@
 @import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/hanken-grotesk";
+@custom-variant dark (&:where(.dark, .dark *));
 
+/* GeeksJA Signal: final tokens. Replaces the paper/ink/pine block in apps/web/app/globals.css */
 :root {
-  --background: #f3efe6;
-  --foreground: #1c1915;
-  --card: #faf7f1;
-  --card-foreground: #1c1915;
-  --primary: #0c6b52;
-  --primary-foreground: #f6f3ec;
-  --secondary: #e7e0d4;
-  --secondary-foreground: #1c1915;
-  --muted: #e7e0d4;
-  --muted-foreground: #5e584f;
-  --accent: #e7e0d4;
-  --accent-foreground: #1c1915;
-  --destructive: #8d2f2f;
-  --border: #e4dacb;
-  --input: #d9cebf;
-  --ring: #0c6b52;
-  --radius: 0.7rem;
-  --gold: #8a6a2f;
-  --gold-soft: #f3e6c8;
+  --background: #ECEEF2;  --foreground: #14142B;          /* canvas / ink 15.5:1 */
+  --card: #FFFFFF;        --card-foreground: #14142B;     /* paper / ink 18.0:1 */
+  --popover: #FFFFFF;     --popover-foreground: #14142B;
+  --primary: #2E3BDB;     --primary-foreground: #FFFFFF;  /* cobalt, 7.6:1 */
+  --secondary: #14142B;   --secondary-foreground: #FFFFFF;/* ink buttons */
+  --muted: #ECEEF2;       --muted-foreground: #55576B;    /* 7.1:1 on paper */
+  --accent: #FFB627;      --accent-foreground: #14142B;   /* mango, 10.3:1 */
+  --destructive: #C2381A; --destructive-foreground: #FFFFFF; /* 5.4:1 both ways */
+  --border: #DADCE3;      --input: #8A8CA0;               /* input 3.3:1 */
+  --ring: #14142B;        --ring-halo: #FFB627;           /* ink ring + mango halo */
+  --radius: 1.25rem;
+  --ink-3: #5B5D73;       --link: #2E3BDB;
+  --hero: #2E3BDB;        --hero-deep: #1F28A8; --on-hero: #D5D8F8; /* 5.4:1 */
+  --bar: #14142B;
+  --mango: #FFB627; --mint: #3DD6A3; --lilac: #C9C5FF; --coral: #FF6B4A; --on-fill: #14142B;
+  --stage-backlog: var(--muted); --stage-planned: var(--lilac); --stage-development: #2E3BDB;
+  --stage-testing: var(--mango); --stage-ready: var(--mint); --stage-released: var(--foreground);
+}
+
+.dark {
+  --background: #0F1218;  --foreground: #E8EBF0;          /* 15.7:1 */
+  --card: #151A22;        --card-foreground: #E8EBF0;
+  --popover: #1B212B;     --popover-foreground: #E8EBF0;
+  --primary: #8F98FF;     --primary-foreground: #0F1218;  /* 7.2:1 */
+  --secondary: #E8EBF0;   --secondary-foreground: #0F1218;
+  --muted: #1B212B;       --muted-foreground: #A7B0BE;    /* 8.0:1 on card */
+  --accent: #FFB627;      --accent-foreground: #14142B;
+  --destructive: #FF8A70; --destructive-foreground: #14142B; /* 7.6:1 on card */
+  --border: #242B37;      --input: #5E697C;               /* 3.2:1 on card */
+  --ring: #FFB627;        --ring-halo: transparent;       /* mango 9.9:1 on card */
+  --ink-3: #808A99;       --link: #8F98FF;
+  --hero: #232C9E;        --hero-deep: #1A2178; --on-hero: #D5D8F8; /* 7.8:1 */
+  --bar: #0B0D12;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-gold: var(--gold);
-  --color-gold-soft: var(--gold-soft);
-  --font-sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
-  --font-serif: "Fraunces", "Iowan Old Style", Palatino, serif;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-ink-3: var(--ink-3); --color-link: var(--link); --color-bar: var(--bar);
+  --color-hero: var(--hero); --color-hero-deep: var(--hero-deep); --color-on-hero: var(--on-hero);
+  --color-cobalt: #2E3BDB; --color-mango: var(--mango); --color-mint: var(--mint);
+  --color-lilac: var(--lilac); --color-coral: var(--coral); --color-on-fill: var(--on-fill);
+  --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Hanken Grotesk Variable", sans-serif;
+  --radius-sm: 0.5rem; --radius-md: 1rem; --radius-lg: 1.25rem; --radius-xl: 1.5rem; --radius-2xl: 1.75rem;
+  --shadow-lift: 4px 4px 0 0 var(--foreground);
+  --shadow-pop: 0 12px 30px -10px rgb(20 20 43 / 0.35);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
+body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.font-display { font-family: var(--font-display); letter-spacing: -0.035em; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; box-shadow: 0 0 0 6px var(--ring-halo); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  .tilt { rotate: 0deg !important; }
 }
 
-::selection {
-  background: #cfe5dc;
+/* Signal shell: match the ink bar and bottom tabs, and keep focused controls clear of them. */
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+html { scroll-padding-top: 4.5rem; scroll-padding-bottom: 6rem; }
+@media (min-width: 1024px) {
+  html { scroll-padding-bottom: 1.5rem; }
 }
+:focus-visible { scroll-margin-top: 5rem; scroll-margin-bottom: 6rem; }

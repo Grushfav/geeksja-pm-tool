@@ -26,7 +26,7 @@ export default function ReleasesOverviewPage() {
 
   return (
     <div>
-      <h1 className="font-serif text-4xl tracking-tight">Releases</h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Releases</h1>
       <p className="mt-2 max-w-xl text-muted-foreground">
         Every project, newest first. Drafts stay with the team until they are published.
       </p>

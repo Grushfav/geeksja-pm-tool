@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
 import { ReleaseForm, type ReleaseFormValues } from "@/components/release-form";
 import { ApiError, api } from "@/lib/api";
 import { authClient, canWrite, roleOf } from "@/lib/auth-client";
@@ -61,8 +61,8 @@ export default function EditReleasePage() {
 
   return (
     <div>
-      <ProjectNav projectId={params.id} projectName={name} />
-      <h1 className="mt-4 font-serif text-4xl tracking-tight">Edit release</h1>
+      <ProjectTabs projectId={params.id} projectName={name} />
+      <h1 className="mt-4 font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Edit release</h1>
       {!isPending && !canWrite(role) ? (
         <p className="mt-8 text-muted-foreground">
           Release notes are edited by the team.{" "}

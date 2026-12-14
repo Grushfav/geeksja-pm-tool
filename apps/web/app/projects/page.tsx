@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PageTitle } from "@/components/page-title";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -29,9 +30,10 @@ export default function ProjectsPage() {
 
   return (
     <div>
+      <PageTitle title="Projects" />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-4xl tracking-tight">Projects</h1>
+          <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Projects</h1>
           <p className="mt-2 text-muted-foreground">
             {role === "client" ? "Work that has been shared with you." : "Everything the team is tracking."}
           </p>

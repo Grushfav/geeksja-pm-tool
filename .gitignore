@@ -14,4 +14,7 @@ coverage
 worker-configuration.d.ts
 .DS_Store
 *.log
+playwright-report
+test-results
+blob-report
 vite.config.*.timestamp-*

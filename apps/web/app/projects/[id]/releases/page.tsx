@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -40,10 +40,10 @@ export default function ProjectReleasesPage() {
 
   return (
     <div>
-      <ProjectNav projectId={params.id} projectName={name} />
+      <ProjectTabs projectId={params.id} projectName={name} />
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-4xl tracking-tight">Releases</h1>
+          <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Releases</h1>
           <p className="mt-2 max-w-xl text-muted-foreground">Published notes for {name}, newest first.</p>
         </div>
         {canWrite(role) ? (
@@ -57,7 +57,7 @@ export default function ProjectReleasesPage() {
 
       {canWrite(role) && working.length > 0 ? (
         <section className="mt-10">
-          <h2 className="font-serif text-2xl">In progress</h2>
+          <h2 className="font-display text-[22px] font-bold leading-tight">In progress</h2>
           <ul className="mt-4 divide-y divide-border border-y border-border">
             {working.map((release) => (
               <li key={release.id} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
@@ -79,7 +79,7 @@ export default function ProjectReleasesPage() {
         {published.map((release) => (
           <li key={release.id} className="rounded-lg border border-border bg-card px-4 py-4">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <h2 className="font-serif text-2xl">
+              <h2 className="font-display text-[22px] font-bold leading-tight">
                 <Link href={`/projects/${params.id}/releases/${release.id}`} className="hover:text-primary">
                   {release.version}
                   {release.name ? ` ${release.name}` : ""}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PageTitle } from "@/components/page-title";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import {
@@ -172,9 +173,10 @@ export function NotificationsScreen() {
 
   return (
     <div>
+      <PageTitle title="Notifications" />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-4xl tracking-tight">Notifications</h1>
+          <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Notifications</h1>
           <p className="mt-2 max-w-xl text-muted-foreground">What changed on the projects you can see.</p>
         </div>
         <Button type="button" variant="outline" onClick={() => void markAll()} disabled={unreadCount === 0}>
@@ -216,7 +218,7 @@ export function NotificationsScreen() {
       </ul>
 
       <section id="preferences" className="mt-14 border-t border-border pt-8">
-        <h2 className="font-serif text-2xl tracking-tight">Preferences</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Preferences</h2>
         <p className="mt-2 max-w-xl text-sm text-muted-foreground">
           Turn a category off and it stops arriving. In-app and browser alerts are separate.
         </p>

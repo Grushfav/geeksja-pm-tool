@@ -1,11 +1,14 @@
+import type { Metadata } from "next";
 import { HomeActions } from "@/components/home-actions";
+
+export const metadata: Metadata = { title: { absolute: "Home, GeeksJA Hub" } };
 
 export default function HomePage() {
   return (
     <div className="grid gap-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.8fr)] lg:items-end">
       <div className="max-w-xl">
         <p className="text-sm font-medium uppercase tracking-[0.16em] text-primary">For members and clients</p>
-        <h1 className="mt-3 font-serif text-5xl leading-tight tracking-tight text-balance">
+        <h1 className="mt-3 font-display text-[34px] font-extrabold leading-[0.95] tracking-tight lg:text-5xl text-balance">
           See what GeeksJA is building.
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-muted-foreground">

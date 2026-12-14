@@ -19,9 +19,9 @@ function renderBlock(block: Block, index: number) {
   if (block.type === "h") {
     const className =
       block.level === 1
-        ? "font-serif text-3xl tracking-tight"
+        ? "font-display text-[30px] font-bold leading-tight tracking-tight"
         : block.level === 2
-          ? "mt-2 font-serif text-2xl tracking-tight"
+          ? "mt-2 font-display text-[22px] font-bold leading-tight"
           : "mt-1 font-medium";
     if (block.level === 1) return <h2 key={index} className={className}>{inline(block.text, index)}</h2>;
     if (block.level === 2) return <h3 key={index} className={className}>{inline(block.text, index)}</h3>;

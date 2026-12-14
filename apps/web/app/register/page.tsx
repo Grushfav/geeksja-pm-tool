@@ -81,7 +81,7 @@ function RegisterForm() {
 export default function RegisterPage() {
   return (
     <div>
-      <h1 className="font-serif text-4xl tracking-tight">Create an account</h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">Create an account</h1>
       <p className="mt-2 max-w-md text-muted-foreground">
         Members can add projects. Clients can read the ones marked shared. Admin access is granted from the server email list.
       </p>

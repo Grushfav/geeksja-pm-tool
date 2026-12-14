@@ -5,7 +5,9 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CommentThread } from "@/components/comment-thread";
 import { FeatureMeta } from "@/components/feature-meta";
-import { ProjectNav } from "@/components/project-nav";
+import { ProjectTabs } from "@/components/project-tabs";
+import { PageTitle } from "@/components/page-title";
+import { ConfirmButton } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api } from "@/lib/api";
@@ -89,7 +91,6 @@ export default function FeaturePage() {
   }
 
   async function deleteUpdate(updateId: string) {
-    if (!window.confirm("Delete this update?")) return;
     await api(`/api/projects/${params.id}/features/${params.featureId}/updates/${updateId}`, { method: "DELETE" });
     await load();
   }
@@ -116,13 +117,12 @@ export default function FeaturePage() {
   }
 
   async function deleteComment(id: string) {
-    if (!window.confirm("Delete this comment?")) return;
     await api(`/api/comments/${id}`, { method: "DELETE" });
     await load();
   }
 
   async function deleteFeature() {
-    if (!detail || !window.confirm(`Delete ${detail.feature.title}? This cannot be undone.`)) return;
+    if (!detail) return;
     await api(`/api/projects/${params.id}/features/${params.featureId}`, { method: "DELETE" });
     router.push(`/projects/${params.id}/features`);
     router.refresh();
@@ -135,17 +135,21 @@ export default function FeaturePage() {
 
   return (
     <article>
-      <ProjectNav projectId={params.id} projectName={projectName} />
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-        <h1 className="font-serif text-4xl tracking-tight">{feature.title}</h1>
+      <PageTitle title={`${feature.title}, ${projectName}`} />
+      <ProjectTabs projectId={params.id} projectName={projectName} />
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
+        <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight lg:text-5xl">{feature.title}</h1>
         {canWrite(role) ? (
           <div className="flex gap-2">
             <Button asChild variant="outline">
               <Link href={`/projects/${params.id}/features/${feature.id}/edit`}>Edit</Link>
             </Button>
-            <Button variant="destructive" type="button" onClick={deleteFeature}>
-              Delete
-            </Button>
+            <ConfirmButton
+              label="Delete"
+              title="Delete this feature?"
+              description={`Delete ${feature.title}? This cannot be undone.`}
+              onConfirm={() => void deleteFeature()}
+            />
           </div>
         ) : null}
       </div>
@@ -159,7 +163,7 @@ export default function FeaturePage() {
       )}
 
       <section className="mt-12">
-        <h2 className="font-serif text-2xl">Progress</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Progress</h2>
         <p className="mt-2 text-sm text-muted-foreground">Newest updates first.</p>
         {canWrite(role) ? (
           <form onSubmit={onUpdate} className="mt-4 grid max-w-xl gap-2">
@@ -228,9 +232,15 @@ export default function FeaturePage() {
                         Edit
                       </Button>
                     ) : null}
-                    <Button type="button" size="sm" variant="ghost" onClick={() => deleteUpdate(update.id)}>
-                      Delete
-                    </Button>
+                    <ConfirmButton
+                      label="Delete"
+                      title="Delete this update?"
+                      description="Delete this update? This cannot be undone."
+                      confirmLabel="Delete"
+                      variant="ghost"
+                      size="sm"
+                      onConfirm={() => void deleteUpdate(update.id)}
+                    />
                   </div>
                 ) : null}
                 <div className="mt-4">
@@ -252,7 +262,7 @@ export default function FeaturePage() {
       </section>
 
       <section className="mt-12 max-w-xl">
-        <h2 className="font-serif text-2xl">Comments</h2>
+        <h2 className="font-display text-[22px] font-bold leading-tight">Comments</h2>
         <div className="mt-4">
           <CommentThread
             fieldId="feature-comment"
